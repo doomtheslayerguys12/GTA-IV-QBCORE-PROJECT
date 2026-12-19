@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>QBCore IV - Bank</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="bank" id="bank">
+        <header>
+            <div>
+                <div class="brand">LIBERTY CITY BANK</div>
+                <div class="place" id="place">Bank</div>
+            </div>
+            <button class="close" id="closeBtn" title="Close (Esc)">✕</button>
+        </header>
+
+        <div class="content">
+            <!-- Account card -->
+            <aside class="account">
+                <div class="acc-label">Account holder</div>
+                <div class="acc-name" id="accName">-</div>
+                <div class="acc-label">Account number (Citizen ID)</div>
+                <div class="acc-number" id="accNumber">-</div>
+                <div class="balance-box">
+                    <div class="acc-label">Balance</div>
+                    <div class="balance" id="balance">$0</div>
+                </div>
+                <div class="cash-box">
+                    <span>💵 Cash on you</span>
+                    <b id="cash">$0</b>
+                </div>
+            </aside>
+
+            <!-- Actions -->
+            <main>
+                <nav class="tabs" id="tabs">
+                    <button data-tab="withdraw" class="active">Withdraw</button>
+                    <button data-tab="deposit">Deposit</button>
+                    <button data-tab="transfer" class="bank-only">Transfer</button>
+                    <button data-tab="history" class="bank-only">History</button>
+                </nav>
+
+                <section class="tab" id="tab-withdraw">
+                    <div class="quick" data-for="withdraw">
+                        <button data-amount="100">$100</button>
+                        <button data-amount="500">$500</button>
+                        <button data-amount="1000">$1,000</button>
+                        <button data-amount="5000">$5,000</button>
+                    </div>
+                    <label>Amount</label>
+                    <input type="number" id="withdrawAmount" min="1" placeholder="0">
+                    <button class="go" data-do="withdraw">Withdraw</button>
+                </section>
+
+                <section class="tab hidden" id="tab-deposit">
+                    <div class="quick" data-for="deposit">
+                        <button data-amount="100">$100</button>
+                        <button data-amount="500">$500</button>
+                        <button data-amount="1000">$1,000</button>
+                        <button data-amount="all">All cash</button>
+                    </div>
+                    <label>Amount</label>
+                    <input type="number" id="depositAmount" min="1" placeholder="0">
+                    <button class="go" data-do="deposit">Deposit</button>
+                </section>
+
+                <section class="tab hidden" id="tab-transfer">
+                    <label>To (Citizen ID, on their ID card)</label>
+                    <input type="text" id="transferTo" maxlength="12" placeholder="ABC12345">
+                    <label>Amount</label>
+                    <input type="number" id="transferAmount" min="1" placeholder="0">
+                    <label>Note (optional)</label>
+                    <input type="text" id="transferNote" maxlength="60" placeholder="Rent, car, ...">
+                    <button class="go" data-do="transfer">Send money</button>
+                </section>
+
+                <section class="tab hidden" id="tab-history">
+                    <div class="history" id="history"></div>
+                </section>
+
+                <div class="message" id="message"></div>
+            </main>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

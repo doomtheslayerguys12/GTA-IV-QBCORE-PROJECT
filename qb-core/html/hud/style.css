@@ -1,0 +1,55 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    font-family: "Segoe UI", Arial, sans-serif;
+    user-select: none;
+    pointer-events: none;
+}
+
+.money {
+    position: absolute;
+    top: 28px;
+    right: 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+.money.ready { opacity: 1; }
+
+.line {
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    text-shadow: 0 0 4px #000, 2px 2px 2px #000;
+}
+.line .sign { margin-right: 2px; }
+.cash { color: #7ee08a; }
+
+.bank {
+    font-size: 22px;
+    color: #8ec5ff;
+    opacity: 0;
+    transform: translateX(20px);
+    transition: opacity 0.3s, transform 0.3s;
+}
+.bank.show { opacity: 1; transform: translateX(0); }
+.bank .tag { font-size: 12px; margin-right: 8px; letter-spacing: 2px; vertical-align: middle; }
+
+.change {
+    font-size: 20px;
+    font-weight: 700;
+    height: 0;
+    opacity: 0;
+    transition: opacity 0.3s;
+    text-shadow: 0 0 4px #000, 2px 2px 2px #000;
+}
+.change.show { height: auto; opacity: 1; }
+.change.plus { color: #7ee08a; }
+.change.minus { color: #ff7b7b; }

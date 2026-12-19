@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>QBCore IV - Phone</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- The phone -->
+    <div class="phone" id="phone">
+        <div class="screen">
+            <div class="statusbar">
+                <span id="clock">12:00</span>
+                <span class="carrier">LC Mobile</span>
+                <span>▮▮▮ 100%</span>
+            </div>
+            <div class="app" id="app"></div>
+            <div class="toast" id="toast"></div>
+            <div class="homebar" id="homeBtn" title="Home"></div>
+        </div>
+    </div>
+
+    <!-- Notification banner (phone closed) -->
+    <div class="banner" id="banner">
+        <div class="banner-title" id="bannerTitle"></div>
+        <div class="banner-text" id="bannerText"></div>
+    </div>
+
+    <!-- Camera mode overlay -->
+    <div class="camera" id="camera">
+        <div class="viewfinder"></div>
+        <div class="camera-hint" id="cameraHint">ENTER = take photo &nbsp;·&nbsp; BACKSPACE = back to phone</div>
+        <div class="camera-flash" id="cameraFlash"></div>
+    </div>
+
+    <video id="captureVideo" muted playsinline style="display:none"></video>
+    <canvas id="captureCanvas" style="display:none"></canvas>
+
+    <script src="sites.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>

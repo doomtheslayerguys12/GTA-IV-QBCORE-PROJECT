@@ -1,0 +1,7 @@
+<meta type="javascript">
+	<script type="client" src="cmds.js" />
+	<script type="client" src="blips.js" />
+	<script type="client" src="spawn.js" />
+	<script type="client" src="client.js" />
+	<script type="server" src="server.js" />
+</meta>

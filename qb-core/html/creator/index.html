@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>QBCore IV - Character Creator</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="panel">
+        <header>
+            <h1>Create your <span>character</span></h1>
+            <p class="hint">Changes are shown live on your ped.</p>
+        </header>
+
+        <div class="scroll">
+            <section>
+                <h2>Identity</h2>
+                <div class="row2">
+                    <div>
+                        <label for="firstname">First name</label>
+                        <input id="firstname" type="text" maxlength="16" spellcheck="false">
+                    </div>
+                    <div>
+                        <label for="lastname">Last name</label>
+                        <input id="lastname" type="text" maxlength="16" spellcheck="false">
+                    </div>
+                </div>
+
+                <label for="birthdate">Date of birth</label>
+                <input id="birthdate" type="date" min="1930-01-01" max="2008-12-31" value="1990-01-01">
+
+                <label for="nationality">Nationality</label>
+                <select id="nationality">
+                    <option value="">Choose a country...</option>
+                </select>
+
+                <label>Gender</label>
+                <div class="toggle" id="genderToggle">
+                    <button data-gender="male" class="active">Male</button>
+                    <button data-gender="female">Female</button>
+                </div>
+            </section>
+
+            <section>
+                <div class="section-head">
+                    <h2>Appearance</h2>
+                    <button id="randomBtn" class="small">Randomize</button>
+                </div>
+                <div id="modelRow"></div>
+                <div id="components"></div>
+                <div id="props"></div>
+            </section>
+        </div>
+
+        <footer>
+            <p id="message" class="message"></p>
+            <button id="saveBtn" class="submit">Create character</button>
+        </footer>
+    </div>
+
+    <div class="view-controls">
+        <div class="views">
+            <button data-view="face">Face</button>
+            <button data-view="body" class="active">Body</button>
+            <button data-view="legs">Legs</button>
+        </div>
+        <label for="rotate">Rotate</label>
+        <input id="rotate" type="range" min="-180" max="180" value="0">
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

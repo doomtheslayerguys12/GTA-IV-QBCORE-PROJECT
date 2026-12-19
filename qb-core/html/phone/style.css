@@ -1,0 +1,457 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #e8e8e8;
+    user-select: none;
+}
+
+/* ---------------- Phone frame ---------------- */
+.phone {
+    position: absolute;
+    right: 60px;
+    bottom: 40px;
+    width: 340px;
+    height: 690px;
+    padding: 12px;
+    background: #0b0d10;
+    border: 2px solid #2a3038;
+    border-radius: 44px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+    display: none;
+}
+body.open .phone { display: block; }
+
+.screen {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 34px;
+    overflow: hidden;
+    background: linear-gradient(160deg, #1b2430 0%, #11151b 60%, #2a1416 100%);
+    display: flex;
+    flex-direction: column;
+}
+
+.statusbar {
+    display: flex;
+    justify-content: space-between;
+    padding: 12px 22px 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #cfd4da;
+}
+.carrier { color: #8a929c; }
+
+.app { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 0 0 30px; }
+.app::-webkit-scrollbar { width: 4px; }
+.app::-webkit-scrollbar-thumb { background: #2a3038; border-radius: 2px; }
+
+.homebar {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 120px;
+    height: 5px;
+    border-radius: 3px;
+    background: #cfd4da;
+    cursor: pointer;
+    opacity: 0.8;
+}
+
+/* ---------------- Home screen ---------------- */
+.home-time { text-align: center; font-size: 54px; font-weight: 300; margin-top: 30px; }
+.home-date { text-align: center; font-size: 13px; color: #a6adb6; margin-bottom: 34px; }
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px 8px;
+    padding: 0 18px;
+}
+.icon { text-align: center; cursor: pointer; }
+.icon .glyph {
+    position: relative;
+    width: 56px;
+    height: 56px;
+    margin: 0 auto 6px;
+    border-radius: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.icon .label { font-size: 11px; color: #e8e8e8; }
+.icon:hover .glyph { filter: brightness(1.15); }
+
+.badge {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: #e5383b;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 20px;
+}
+
+/* ---------------- App chrome ---------------- */
+.header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    background: rgba(17, 21, 27, 0.96);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.header h2 { flex: 1; font-size: 17px; font-weight: 700; }
+.back, .hbtn {
+    background: none;
+    border: none;
+    color: #5aa9ff;
+    font-size: 14px;
+    cursor: pointer;
+    padding: 4px 6px;
+}
+
+.section { padding: 12px 14px; }
+.muted { color: #8a929c; font-size: 12px; }
+.empty { text-align: center; color: #6b737c; font-size: 13px; padding: 40px 20px; }
+
+.list-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    cursor: pointer;
+}
+.list-item:hover { background: rgba(255, 255, 255, 0.03); }
+.avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #2a3038;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+.grow { flex: 1; min-width: 0; }
+.title { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub { font-size: 12px; color: #8a929c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.unread .title { color: #fff; }
+.unread .sub { color: #cfd4da; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: #5aa9ff; flex-shrink: 0; }
+
+input, textarea {
+    width: 100%;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: #0d1015;
+    border: 1px solid #2a3038;
+    border-radius: 8px;
+    color: #fff;
+    font-size: 14px;
+    font-family: inherit;
+    outline: none;
+    user-select: text;
+}
+input:focus, textarea:focus { border-color: #5aa9ff; }
+textarea { resize: none; height: 160px; }
+
+.btn {
+    display: inline-block;
+    padding: 10px 16px;
+    border: none;
+    border-radius: 8px;
+    background: #2f80ed;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.btn.full { width: 100%; }
+.btn.red { background: #e5383b; }
+.btn.green { background: #27ae60; }
+.btn.gray { background: #2a3038; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+.small-btn {
+    padding: 6px 10px;
+    border: none;
+    border-radius: 6px;
+    background: #2a3038;
+    color: #fff;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+/* ---------------- Dialer ---------------- */
+.tabs { display: flex; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.tab {
+    flex: 1;
+    padding: 10px 0;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: #8a929c;
+    font-size: 13px;
+    cursor: pointer;
+}
+.tab.active { color: #fff; border-bottom-color: #2f80ed; }
+
+.dial-display {
+    text-align: center;
+    font-size: 30px;
+    letter-spacing: 2px;
+    min-height: 44px;
+    margin: 20px 0 10px;
+}
+.keypad {
+    display: grid;
+    grid-template-columns: repeat(3, 70px);
+    gap: 14px 22px;
+    justify-content: center;
+}
+.key {
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    font-size: 26px;
+    cursor: pointer;
+}
+.key:hover { background: rgba(255, 255, 255, 0.15); }
+.dial-actions { display: flex; justify-content: center; gap: 30px; margin-top: 18px; }
+.round {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    border: none;
+    font-size: 26px;
+    color: #fff;
+    cursor: pointer;
+}
+.round.green { background: #27ae60; }
+.round.red { background: #e5383b; }
+.round.gray { background: #2a3038; font-size: 18px; }
+
+/* ---------------- Call screen ---------------- */
+.callscreen {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding-top: 70px;
+}
+.call-avatar {
+    width: 100px;
+    height: 100px;
+    border-radius: 50%;
+    background: #2a3038;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 40px;
+    margin-bottom: 18px;
+}
+.call-name { font-size: 24px; font-weight: 600; }
+.call-status { color: #a6adb6; margin-top: 6px; font-size: 14px; }
+.call-actions { display: flex; gap: 50px; margin-top: auto; margin-bottom: 70px; }
+
+/* ---------------- Messages ---------------- */
+.thread { display: flex; flex-direction: column; gap: 6px; padding: 12px; }
+.bubble {
+    max-width: 78%;
+    padding: 8px 12px;
+    border-radius: 16px;
+    font-size: 13px;
+    line-height: 1.35;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    user-select: text;
+}
+.bubble.me { align-self: flex-end; background: #2f80ed; border-bottom-right-radius: 4px; }
+.bubble.them { align-self: flex-start; background: #2a3038; border-bottom-left-radius: 4px; }
+.bubble .time { display: block; font-size: 10px; opacity: 0.6; margin-top: 3px; }
+.composer {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    gap: 6px;
+    padding: 8px 10px;
+    background: rgba(17, 21, 27, 0.98);
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.composer input { margin: 0; border-radius: 18px; }
+.composer .btn { border-radius: 18px; padding: 8px 14px; }
+
+/* ---------------- Mail ---------------- */
+.mail-body { white-space: pre-wrap; font-size: 13px; line-height: 1.5; user-select: text; padding: 14px; }
+
+/* ---------------- Browser ---------------- */
+.urlbar {
+    margin: 8px 10px;
+    padding: 7px 12px;
+    border-radius: 16px;
+    background: #0d1015;
+    font-size: 12px;
+    color: #a6adb6;
+    text-align: center;
+}
+.site { background: #f3f4f6; color: #1d2025; min-height: 100%; user-select: text; }
+.site a { color: #2f6fd1; cursor: pointer; text-decoration: underline; }
+.site-head { padding: 14px; color: #fff; }
+.site-head h1 { font-size: 20px; }
+.site-head p { font-size: 11px; opacity: 0.85; }
+.site-body { padding: 12px 14px; font-size: 13px; line-height: 1.45; }
+.site-body h3 { font-size: 15px; margin: 10px 0 4px; }
+.card { background: #fff; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+.price { font-weight: 700; color: #1a7f37; }
+.home-sites { padding: 10px 14px; }
+.site-link {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 12px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    cursor: pointer;
+}
+.site-link:hover { background: rgba(255, 255, 255, 0.09); }
+.site-link .glyph { font-size: 24px; }
+
+/* ---------------- Gallery ---------------- */
+.gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; }
+.thumb {
+    aspect-ratio: 1;
+    background: #1a1f26 center / cover no-repeat;
+    cursor: pointer;
+}
+.photo-full { width: 100%; display: block; }
+.thumb { position: relative; }
+.thumb-del {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    padding: 2px 6px;
+    border: none;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 12px;
+    cursor: pointer;
+}
+.thumb-del:hover { background: rgba(229, 56, 59, 0.85); }
+.thumb-del.confirm { background: #e5383b; }
+
+/* pictures in messages / mails */
+.att {
+    display: block;
+    max-width: 100%;
+    min-height: 40px;
+    border-radius: 10px;
+    margin-bottom: 4px;
+    cursor: pointer;
+    background: rgba(0, 0, 0, 0.2);
+}
+.attach-preview {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 10px 6px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 12px;
+}
+.attach-thumb {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    background: #2a3038 center / cover no-repeat;
+}
+
+/* ---------------- Toast inside the phone ---------------- */
+.toast {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    top: 40px;
+    z-index: 10;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(30, 36, 44, 0.97);
+    font-size: 13px;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+    display: none;
+}
+.toast.show { display: block; }
+
+/* ---------------- Banner (phone closed) ---------------- */
+.banner {
+    position: absolute;
+    right: 60px;
+    bottom: 60px;
+    width: 320px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: rgba(20, 24, 30, 0.95);
+    border-left: 4px solid #2f80ed;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    display: none;
+}
+body.peek .banner { display: block; }
+.banner-title { font-weight: 700; font-size: 14px; }
+.banner-text { font-size: 13px; color: #cfd4da; margin-top: 3px; }
+
+/* ---------------- Camera mode ---------------- */
+.camera { position: absolute; inset: 0; display: none; pointer-events: none; }
+body.camera-mode .camera { display: block; }
+body.camera-mode .phone, body.camera-mode .banner { display: none !important; }
+body.capturing .camera { visibility: hidden; } /* nothing of ours in the photo */
+
+.viewfinder {
+    position: absolute;
+    inset: 60px;
+    border: 2px solid rgba(255, 255, 255, 0.5);
+    border-radius: 12px;
+}
+.camera-hint {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 8px 16px;
+    border-radius: 16px;
+    background: rgba(0, 0, 0, 0.6);
+    font-size: 14px;
+    letter-spacing: 0.5px;
+}
+.camera-flash { position: absolute; inset: 0; background: #fff; opacity: 0; transition: opacity 0.25s; }
+.camera-flash.on { opacity: 0.7; transition: none; }
+
+/* ----- Bank app ----- */
+.bank-card { text-align: center; }
+.bank-balance { font-size: 32px; font-weight: 800; color: #2ecc71; margin: 6px 0; }
+.bank-amt { font-weight: 700; white-space: nowrap; margin-left: 8px; }
+.bank-amt.plus { color: #2ecc71; }
+.bank-amt.minus { color: #e74c3c; }

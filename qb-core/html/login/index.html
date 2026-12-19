@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>QBCore IV - Login</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="backdrop"></div>
+
+    <div class="card">
+        <h1 class="brand">QBCore <span>IV</span></h1>
+        <p class="subtitle">Liberty City Roleplay</p>
+
+        <div class="tabs">
+            <button class="tab active" data-mode="login">Login</button>
+            <button class="tab" data-mode="signup">Sign up</button>
+        </div>
+
+        <form id="authForm" autocomplete="off">
+            <label for="username">Username</label>
+            <input id="username" type="text" maxlength="16" spellcheck="false" autofocus>
+
+            <label for="password">Password</label>
+            <input id="password" type="password" maxlength="64">
+
+            <div id="confirmRow" class="hidden">
+                <label for="confirm">Confirm password</label>
+                <input id="confirm" type="password" maxlength="64">
+            </div>
+
+            <p id="message" class="message"></p>
+
+            <button id="submitBtn" type="submit" class="submit">Login</button>
+        </form>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

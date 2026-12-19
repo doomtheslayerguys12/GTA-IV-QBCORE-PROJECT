@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>QBCore IV - Inventory</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="inv">
+        <!-- Pockets -->
+        <div class="panel">
+            <div class="panel-head">
+                <span class="title">Pockets</span>
+                <span class="weight" id="playerWeight">0.0 / 120.0 kg</span>
+            </div>
+            <div class="bar"><div class="bar-fill" id="playerBar"></div></div>
+            <div class="grid player" id="playerGrid"></div>
+        </div>
+
+        <!-- Amount + use / give -->
+        <div class="middle">
+            <label class="amount-label" for="amount">Amount</label>
+            <input type="number" id="amount" min="0" value="0">
+            <div class="hint">0 = whole stack</div>
+            <div class="zone use" data-zone="use">USE</div>
+            <div class="zone give" data-zone="give">GIVE</div>
+            <div class="help">
+                Drag to move<br>
+                Drag onto USE / GIVE<br>
+                Double-click = use<br>
+                Right-click = drop / pick up<br>
+                I or Esc = close
+            </div>
+        </div>
+
+        <!-- Ground -->
+        <div class="panel">
+            <div class="panel-head">
+                <span class="title">Ground</span>
+                <span class="weight" id="groundInfo">Drop items here</span>
+            </div>
+            <div class="bar"></div>
+            <div class="grid ground" id="groundGrid"></div>
+        </div>
+    </div>
+
+    <!-- ID card (shown on "use", also to nearby players) -->
+    <div class="idcard" id="idcard">
+        <div class="id-shownby" id="idShownBy"></div>
+        <div class="id-head">
+            <span class="id-state">LIBERTY CITY</span>
+            <span class="id-kind">CITIZEN IDENTIFICATION CARD</span>
+        </div>
+        <div class="id-body">
+            <div class="id-photo" id="idPhoto">👤</div>
+            <div class="id-fields">
+                <div class="id-field"><span>Last name</span><b id="idLast"></b></div>
+                <div class="id-field"><span>First name</span><b id="idFirst"></b></div>
+                <div class="id-row">
+                    <div class="id-field"><span>Date of birth</span><b id="idDob"></b></div>
+                    <div class="id-field"><span>Sex</span><b id="idSex"></b></div>
+                </div>
+                <div class="id-field"><span>Nationality</span><b id="idNation"></b></div>
+            </div>
+        </div>
+        <div class="id-foot">
+            <span>CITIZEN ID</span>
+            <b id="idCitizen"></b>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip"></div>
+    <div class="toast" id="toast"></div>
+    <div class="ghost" id="ghost"></div>
+
+    <script src="script.js"></script>
+</body>
+</html>

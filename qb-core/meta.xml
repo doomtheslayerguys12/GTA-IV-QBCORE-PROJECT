@@ -1,0 +1,54 @@
+<meta type="lua">
+  <!-- Shared: runs on both server and client (loaded first) -->
+  <script type="shared" src="shared/config.lua" />
+  <script type="shared" src="shared/items.lua" />
+  <script type="shared" src="shared/main.lua" />
+
+  <!-- Server only (order matters: hashing + database before auth) -->
+  <script type="server" src="server/sha256.lua" />
+  <script type="server" src="server/database.lua" />
+  <script type="server" src="server/auth.lua" />
+  <script type="server" src="server/spawn.lua" />
+  <script type="server" src="server/character.lua" />
+  <script type="server" src="server/voice.lua" />
+  <script type="server" src="server/phone.lua" />
+  <script type="server" src="server/inventory.lua" />
+  <script type="server" src="server/bank.lua" />
+  <script type="server" src="server/main.lua" />
+
+  <!-- Client only (downloaded by each player) -->
+  <script type="client" src="client/main.lua" />
+  <script type="client" src="client/auth.lua" />
+  <script type="client" src="client/character.lua" />
+  <script type="client" src="client/spawn.lua" />
+  <script type="client" src="client/voice.lua" />
+  <script type="client" src="client/phone.lua" />
+  <script type="client" src="client/inventory.lua" />
+  <script type="client" src="client/bank.lua" />
+
+  <!-- WebUI files (every file the page loads must be listed) -->
+  <file src="html/login/index.html" />
+  <file src="html/login/style.css" />
+  <file src="html/login/script.js" />
+  <file src="html/creator/index.html" />
+  <file src="html/creator/style.css" />
+  <file src="html/creator/script.js" />
+  <file src="html/spawn/index.html" />
+  <file src="html/spawn/style.css" />
+  <file src="html/spawn/script.js" />
+  <file src="html/voice/index.html" />
+  <file src="html/voice/script.js" />
+  <file src="html/phone/index.html" />
+  <file src="html/phone/style.css" />
+  <file src="html/phone/sites.js" />
+  <file src="html/phone/app.js" />
+  <file src="html/inventory/index.html" />
+  <file src="html/inventory/style.css" />
+  <file src="html/inventory/script.js" />
+  <file src="html/bank/index.html" />
+  <file src="html/bank/style.css" />
+  <file src="html/bank/script.js" />
+  <file src="html/hud/index.html" />
+  <file src="html/hud/style.css" />
+  <file src="html/hud/script.js" />
+</meta>

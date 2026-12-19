@@ -1,0 +1,276 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #e8ecf1;
+    user-select: none;
+}
+
+body { display: none; }
+body.card-only { display: block; }       /* inventory closed, only the ID card is visible */
+body.card-only .inv { display: none; }
+body.open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(ellipse at center, rgba(8, 12, 20, 0.55), rgba(4, 6, 10, 0.85));
+}
+
+.inv {
+    display: flex;
+    gap: 22px;
+    align-items: flex-start;
+}
+
+.panel {
+    background: rgba(18, 24, 34, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    padding: 16px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+}
+
+.panel-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 8px;
+}
+.title { font-size: 20px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.weight { font-size: 14px; color: #9aa6b8; }
+
+.bar {
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.08);
+    margin-bottom: 14px;
+    overflow: hidden;
+}
+.bar-fill {
+    height: 100%;
+    width: 0;
+    background: linear-gradient(90deg, #2ecc71, #27ae60);
+    transition: width 0.2s;
+}
+.bar-fill.full { background: linear-gradient(90deg, #e67e22, #e74c3c); }
+
+.grid { display: grid; gap: 6px; }
+.grid.player { grid-template-columns: repeat(8, 86px); }
+.grid.ground { grid-template-columns: repeat(5, 86px); }
+
+.slot {
+    position: relative;
+    width: 86px;
+    height: 86px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    transition: background 0.1s, border-color 0.1s;
+}
+.slot.filled { background: rgba(255, 255, 255, 0.09); cursor: grab; }
+.slot.filled:hover { background: rgba(255, 255, 255, 0.15); border-color: rgba(255, 255, 255, 0.25); }
+.slot.target { border-color: #3498db; background: rgba(52, 152, 219, 0.2); }
+.slot.dragging { opacity: 0.35; }
+.slot.equipped { border: 2px solid #f1c40f; box-shadow: 0 0 10px rgba(241, 196, 15, 0.4) inset; }
+
+.slot .icon {
+    position: absolute;
+    top: 14px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 34px;
+    line-height: 40px;
+    font-family: "Segoe UI Emoji", "Segoe UI", sans-serif;
+}
+.slot .count {
+    position: absolute;
+    top: 4px;
+    left: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+}
+.slot .label {
+    position: absolute;
+    bottom: 4px;
+    left: 4px;
+    right: 4px;
+    text-align: center;
+    font-size: 11px;
+    color: #cfd6e0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.slot .tag {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #f1c40f;
+}
+
+.middle {
+    width: 170px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 60px;
+}
+.amount-label { font-size: 13px; color: #9aa6b8; text-transform: uppercase; letter-spacing: 1px; }
+#amount {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    background: rgba(18, 24, 34, 0.95);
+    color: #fff;
+    font-size: 18px;
+    text-align: center;
+    outline: none;
+}
+#amount:focus { border-color: #3498db; }
+.hint { font-size: 11px; color: #7b8698; text-align: center; margin-top: -6px; }
+
+.zone {
+    height: 70px;
+    border-radius: 10px;
+    border: 2px dashed rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #cfd6e0;
+    background: rgba(18, 24, 34, 0.85);
+}
+.zone.use.target { border-color: #2ecc71; background: rgba(46, 204, 113, 0.2); }
+.zone.give.target { border-color: #3498db; background: rgba(52, 152, 219, 0.2); }
+
+.help { font-size: 11px; color: #7b8698; line-height: 1.7; margin-top: 8px; text-align: center; }
+
+.tooltip {
+    position: fixed;
+    display: none;
+    max-width: 260px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: rgba(10, 14, 20, 0.97);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 13px;
+    pointer-events: none;
+    z-index: 10;
+}
+.tooltip .t-name { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+.tooltip .t-desc { color: #b8c2d0; margin-bottom: 6px; }
+.tooltip .t-row { color: #8e9aac; font-size: 12px; }
+
+.ghost {
+    position: fixed;
+    display: none;
+    width: 70px;
+    height: 70px;
+    border-radius: 10px;
+    background: rgba(52, 152, 219, 0.35);
+    border: 1px solid #3498db;
+    font-size: 34px;
+    line-height: 70px;
+    text-align: center;
+    pointer-events: none;
+    z-index: 20;
+    font-family: "Segoe UI Emoji", "Segoe UI", sans-serif;
+}
+
+/* ---------- ID card ---------- */
+.idcard {
+    position: fixed;
+    right: 70px;
+    top: 50%;
+    width: 460px;
+    transform: translate(40px, -50%);
+    opacity: 0;
+    transition: opacity 0.25s, transform 0.25s;
+    pointer-events: none;
+    border-radius: 16px;
+    overflow: hidden;
+    color: #1d2430;
+    background: linear-gradient(135deg, #f4f1e8 0%, #e3eef5 55%, #d4e4ef 100%);
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    z-index: 30;
+}
+.idcard.show { opacity: 1; transform: translate(0, -50%); }
+
+.id-shownby {
+    display: none;
+    padding: 6px 16px;
+    background: #1d2430;
+    color: #f1c40f;
+    font-size: 13px;
+    font-weight: 600;
+}
+.id-shownby.on { display: block; }
+
+.id-head {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 18px 10px;
+    background: linear-gradient(90deg, #1f4e79, #2e75b6);
+    color: #fff;
+}
+.id-state { font-size: 20px; font-weight: 800; letter-spacing: 3px; }
+.id-kind { font-size: 11px; letter-spacing: 2px; opacity: 0.85; }
+
+.id-body { display: flex; gap: 18px; padding: 16px 18px 8px; }
+.id-photo {
+    width: 110px;
+    height: 135px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    background: linear-gradient(180deg, #c9d6e2, #a9bccd);
+    border: 2px solid #8aa2b8;
+    font-size: 72px;
+    line-height: 135px;
+    text-align: center;
+    font-family: "Segoe UI Emoji", "Segoe UI", sans-serif;
+}
+.id-fields { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.id-row { display: flex; gap: 18px; }
+.id-field { display: flex; flex-direction: column; }
+.id-field span { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #5b6b7c; }
+.id-field b { font-size: 17px; font-weight: 700; color: #1d2430; }
+
+.id-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 6px 18px 14px;
+    padding-top: 8px;
+    border-top: 1px dashed #8aa2b8;
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: #5b6b7c;
+}
+.id-foot b { font-size: 18px; letter-spacing: 3px; color: #b03030; font-family: Consolas, monospace; }
+
+.toast {
+    position: fixed;
+    top: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 10px 22px;
+    border-radius: 8px;
+    background: rgba(10, 14, 20, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    font-size: 15px;
+    opacity: 0;
+    transition: opacity 0.2s;
+    pointer-events: none;
+}
+.toast.show { opacity: 1; }

@@ -1,0 +1,159 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #e8ecf1;
+    user-select: none;
+}
+
+body { display: none; }
+body.open {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(4, 8, 14, 0.6);
+}
+
+.bank {
+    width: 880px;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #121a24;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6);
+}
+
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 18px 24px;
+    background: linear-gradient(90deg, #0f5132, #198754);
+}
+.brand { font-size: 22px; font-weight: 800; letter-spacing: 3px; }
+.place { font-size: 13px; opacity: 0.85; }
+.close {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(0, 0, 0, 0.25);
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+}
+.close:hover { background: rgba(0, 0, 0, 0.45); }
+
+.content { display: flex; min-height: 420px; }
+
+.account {
+    width: 300px;
+    padding: 22px;
+    background: #0e151e;
+    border-right: 1px solid rgba(255, 255, 255, 0.06);
+}
+.acc-label { font-size: 11px; color: #7d8a9c; text-transform: uppercase; letter-spacing: 1px; margin-top: 14px; }
+.acc-label:first-child { margin-top: 0; }
+.acc-name { font-size: 18px; font-weight: 700; margin-top: 2px; }
+.acc-number { font-size: 18px; font-family: Consolas, monospace; letter-spacing: 2px; color: #7ee08a; margin-top: 2px; user-select: text; }
+.balance-box {
+    margin-top: 24px;
+    padding: 16px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #198754, #0f5132);
+}
+.balance-box .acc-label { color: rgba(255, 255, 255, 0.75); margin-top: 0; }
+.balance { font-size: 32px; font-weight: 800; margin-top: 4px; }
+.cash-box {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 14px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.05);
+    font-size: 14px;
+}
+.cash-box b { color: #7ee08a; }
+
+main { flex: 1; padding: 22px 26px; display: flex; flex-direction: column; }
+
+.tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+.tabs button {
+    flex: 1;
+    padding: 10px 0;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: transparent;
+    color: #a9b4c4;
+    font-weight: 600;
+    cursor: pointer;
+}
+.tabs button.active { background: #198754; border-color: #198754; color: #fff; }
+body.atm .bank-only { display: none; }
+
+.tab.hidden { display: none; }
+
+.quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.quick button {
+    padding: 12px 0;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e8ecf1;
+    font-weight: 600;
+    cursor: pointer;
+}
+.quick button:hover { background: rgba(255, 255, 255, 0.12); }
+
+label { display: block; font-size: 12px; color: #7d8a9c; margin: 12px 0 6px; }
+input {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid #2a3442;
+    background: #0b1118;
+    color: #fff;
+    font-size: 16px;
+    outline: none;
+    user-select: text;
+}
+input:focus { border-color: #198754; }
+
+.go {
+    width: 100%;
+    margin-top: 16px;
+    padding: 14px 0;
+    border-radius: 10px;
+    border: none;
+    background: #198754;
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.go:hover { background: #1fa065; }
+.go:disabled { background: #2a3442; cursor: default; }
+
+.history { max-height: 300px; overflow-y: auto; }
+.h-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.h-desc { font-size: 14px; }
+.h-time { font-size: 11px; color: #7d8a9c; }
+.h-amount { font-weight: 700; text-align: right; }
+.h-amount.plus { color: #7ee08a; }
+.h-amount.minus { color: #ff7b7b; }
+.h-bal { font-size: 11px; color: #7d8a9c; text-align: right; }
+.empty { color: #7d8a9c; text-align: center; padding: 30px 0; }
+
+.message { min-height: 22px; margin-top: auto; padding-top: 14px; font-size: 14px; text-align: center; }
+.message.ok { color: #7ee08a; }
+.message.err { color: #ff7b7b; }
