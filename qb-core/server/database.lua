@@ -138,6 +138,64 @@ if QBCore.DB.Connected then
 
     -- Bank balance (NULL = not set up yet: gets the start money on the next spawn)
     addColumnIfMissing("characters", "bank", "INTEGER")
+    -- 1 = has a bank account (opened by an accountant). Characters that already had money keep their account.
+    addColumnIfMissing("characters", "account_open", "INTEGER")
+    Database.Execute("UPDATE characters SET account_open = 1 WHERE account_open IS NULL AND bank IS NOT NULL", {})
+
+    -- Loans. status: offered | active | repaid | defaulted | declined
+    --   mode: installments (paid every day automatically) | duedate (pay everything before due_at)
+    --   box_id: safe deposit box locked as collateral; employer: job that deducts salary for it
+    Database.Execute([[
+        CREATE TABLE IF NOT EXISTS loans (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            citizenid    TEXT    NOT NULL,
+            principal    INTEGER NOT NULL,
+            interest     INTEGER NOT NULL,
+            total        INTEGER NOT NULL,
+            paid         INTEGER NOT NULL DEFAULT 0,
+            mode         TEXT    NOT NULL,
+            days         INTEGER NOT NULL,
+            installment  INTEGER NOT NULL DEFAULT 0,
+            next_due     INTEGER NOT NULL DEFAULT 0,
+            due_at       INTEGER NOT NULL DEFAULT 0,
+            missed       INTEGER NOT NULL DEFAULT 0,
+            status       TEXT    NOT NULL,
+            box_id       INTEGER,
+            employer     TEXT,
+            accountant   TEXT    NOT NULL,
+            purpose      TEXT    NOT NULL DEFAULT '',
+            seized       TEXT,
+            created_at   INTEGER NOT NULL
+        )
+    ]], {})
+    Database.Execute("CREATE INDEX IF NOT EXISTS idx_loans_owner ON loans(citizenid)", {})
+
+    -- Investments. product: savings | fund | term. status: open | closed
+    --   units: fund units bought (amount / price), rate: % (savings per day, term for the whole term)
+    Database.Execute([[
+        CREATE TABLE IF NOT EXISTS investments (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            citizenid   TEXT    NOT NULL,
+            product     TEXT    NOT NULL,
+            principal   INTEGER NOT NULL,
+            units       REAL    NOT NULL DEFAULT 0,
+            rate        REAL    NOT NULL DEFAULT 0,
+            days        INTEGER NOT NULL DEFAULT 0,
+            created_at  INTEGER NOT NULL,
+            matures_at  INTEGER NOT NULL DEFAULT 0,
+            status      TEXT    NOT NULL DEFAULT 'open',
+            payout      INTEGER,
+            closed_at   INTEGER
+        )
+    ]], {})
+    Database.Execute("CREATE INDEX IF NOT EXISTS idx_invest_owner ON investments(citizenid)", {})
+    -- Market fund price history (one row per hour)
+    Database.Execute([[
+        CREATE TABLE IF NOT EXISTS fund_prices (
+            ts    INTEGER PRIMARY KEY,
+            price REAL    NOT NULL
+        )
+    ]], {})
 
     -- Bank history. amount is + (money in) or - (money out); balance is the balance after it.
     Database.Execute([[
@@ -152,6 +210,33 @@ if QBCore.DB.Connected then
         )
     ]], {})
     Database.Execute("CREATE INDEX IF NOT EXISTS idx_bank_owner ON bank_transactions(citizenid)", {})
+
+    -- Jobs: one row per employed character
+    Database.Execute([[
+        CREATE TABLE IF NOT EXISTS job_members (
+            citizenid  TEXT    PRIMARY KEY,
+            job        TEXT    NOT NULL,
+            role       TEXT    NOT NULL,
+            hired_by   TEXT    NOT NULL,
+            hired_at   INTEGER NOT NULL
+        )
+    ]], {})
+    Database.Execute("CREATE INDEX IF NOT EXISTS idx_job_members_job ON job_members(job)", {})
+
+    -- Safe deposit boxes (id = the box number the customer types)
+    Database.Execute([[
+        CREATE TABLE IF NOT EXISTS safe_boxes (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner      TEXT    NOT NULL,
+            size       TEXT    NOT NULL,
+            pass_hash  TEXT    NOT NULL,
+            salt       TEXT    NOT NULL,
+            items      TEXT    NOT NULL DEFAULT '[]',
+            paid_until INTEGER NOT NULL,
+            created_at INTEGER NOT NULL
+        )
+    ]], {})
+    Database.Execute("CREATE INDEX IF NOT EXISTS idx_safe_boxes_owner ON safe_boxes(owner)", {})
 
     -- Bank doors + ATMs, placed in game by admins with /addbank and /addatm
     Database.Execute([[

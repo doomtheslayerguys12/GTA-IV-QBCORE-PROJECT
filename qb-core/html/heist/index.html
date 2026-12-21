@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>QBCore IV - Heist</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Lockpick: stop the pin inside the green zone, 3 times -->
+    <div class="panel hidden" id="lockpick">
+        <div class="title">LOCKPICK</div>
+        <div class="hint">Press <b>SPACE</b>, <b>E</b> or <b>click</b> when the pin is in the green zone</div>
+        <div class="track" id="lpTrack">
+            <div class="zone" id="lpZone"></div>
+            <div class="pin" id="lpPin"></div>
+        </div>
+        <div class="pins" id="lpPins"></div>
+        <div class="foot">ESC to stop</div>
+    </div>
+
+    <!-- Hack: remember the code, then type it -->
+    <div class="panel hack hidden" id="hack">
+        <div class="title">BYPASSING VAULT LOCK</div>
+        <div class="hint" id="hackHint">Memorise the code</div>
+        <div class="code" id="hackCode"></div>
+        <input id="hackInput" maxlength="8" autocomplete="off" spellcheck="false">
+        <div class="timer"><div id="hackTimer"></div></div>
+        <div class="pins" id="hackRounds"></div>
+        <div class="foot">ENTER to submit &middot; ESC to stop</div>
+    </div>
+
+    <!-- Progress bar (thermite burning, emptying a locker); no mouse needed -->
+    <div class="progress hidden" id="progress">
+        <div class="label" id="progressLabel"></div>
+        <div class="bar"><div id="progressFill"></div></div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>

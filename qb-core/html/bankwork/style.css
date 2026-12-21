@@ -1,0 +1,164 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    font-family: "Segoe UI", Arial, sans-serif;
+    font-size: 15px;
+    color: #e6ecf0;
+}
+
+.hidden { display: none !important; }
+
+.screen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.35); }
+
+.monitor, .window {
+    background: #0f1a24;
+    border: 2px solid #2b4257;
+    border-radius: 10px;
+    box-shadow: 0 12px 50px rgba(0, 0, 0, 0.7);
+    display: flex;
+    flex-direction: column;
+}
+.monitor { width: 1180px; height: 720px; }
+.window { width: 560px; min-height: 360px; }
+.window.small { width: 440px; }
+
+.top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: #13283b;
+    border-bottom: 1px solid #2b4257;
+    border-radius: 8px 8px 0 0;
+}
+.logo { font-weight: 800; letter-spacing: 1.5px; color: #f1c40f; flex: 1; }
+#tWho { color: #9fb3c4; }
+
+button {
+    padding: 9px 16px;
+    border: 0;
+    border-radius: 6px;
+    background: #2e86c1;
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+}
+button:hover { filter: brightness(1.15); }
+button.ghost { background: transparent; border: 1px solid #3b5870; color: #c7d5e0; }
+button.ok { background: #27ae60; }
+button.bad { background: #c0392b; }
+
+input, textarea {
+    padding: 9px 11px;
+    border: 1px solid #3b5870;
+    border-radius: 6px;
+    background: #0a131b;
+    color: #e6ecf0;
+    font: inherit;
+    outline: none;
+}
+input:focus, textarea:focus { border-color: #5dade2; }
+textarea { width: 100%; height: 110px; resize: none; margin-bottom: 10px; }
+
+.login { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; font-size: 18px; }
+.login .big { font-size: 64px; }
+
+.work { flex: 1; display: flex; gap: 16px; padding: 16px; overflow: hidden; }
+#tOffice { flex-direction: column; }
+.col { flex: 1; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+h3 { color: #5dade2; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; }
+.card { background: #14222e; border: 1px solid #243a4d; border-radius: 8px; padding: 12px; line-height: 1.6; overflow: auto; }
+.row { display: flex; gap: 8px; align-items: center; }
+.row input { flex: 1; }
+
+.tabs { display: flex; gap: 6px; padding: 10px 0; }
+.tabs button { background: #1b2f41; color: #9fb3c4; }
+.tabs button.active { background: #2e86c1; color: #fff; }
+.tab { flex: 1; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+
+.table { flex: 1; overflow: auto; border: 1px solid #243a4d; border-radius: 8px; }
+.table .tr { display: grid; grid-template-columns: 110px 160px 90px 110px 110px 1fr; gap: 8px; padding: 6px 10px; border-bottom: 1px solid #1d3042; font-size: 13px; }
+.table .th { background: #13283b; font-weight: 700; color: #9fb3c4; position: sticky; top: 0; }
+.table.boxes .tr { grid-template-columns: 70px 1fr 120px 90px 170px; }
+.plus { color: #2ecc71; }
+.minus { color: #e74c3c; }
+.big-amount { background: rgba(241, 196, 15, 0.12); }
+
+#cuList { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+
+.chat { height: 230px; overflow: auto; background: #0a131b; border: 1px solid #243a4d; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.msg { max-width: 80%; padding: 7px 10px; border-radius: 8px; line-height: 1.4; }
+.msg.me { align-self: flex-end; background: #1f618d; }
+.msg.them { align-self: flex-start; background: #24323e; }
+
+.status { min-height: 26px; padding: 6px 16px; color: #9fb3c4; }
+.status.ok { color: #2ecc71; }
+.status.err { color: #e74c3c; }
+
+/* counter + keypad */
+.window > div:not(.top):not(.status) { padding: 0 18px; }
+.staff { padding-top: 14px !important; font-size: 17px; }
+.money { display: flex; gap: 24px; padding-top: 8px !important; color: #9fb3c4; }
+.money b { color: #2ecc71; }
+#cMoney, #cHelp, #kOpen, #kRent { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+#cWait { padding-top: 12px !important; }
+#kSizes { display: flex; flex-direction: column; gap: 6px; }
+.size { display: flex; justify-content: space-between; padding: 10px 12px; border: 1px solid #243a4d; border-radius: 8px; cursor: pointer; }
+.size.active { border-color: #2e86c1; background: #14283a; }
+.note { color: #9fb3c4; font-size: 13px; }
+
+/* loans + accounts */
+select {
+    padding: 9px 11px;
+    border: 1px solid #3b5870;
+    border-radius: 6px;
+    background: #0a131b;
+    color: #e6ecf0;
+    font: inherit;
+}
+label { display: flex; flex-direction: column; gap: 4px; color: #9fb3c4; font-size: 13px; flex: 1; }
+label input, label select { width: 100%; }
+#tLoan { display: flex; flex-direction: column; gap: 10px; }
+#tLoan.hidden { display: none; }
+#cAccount, #cLoan { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+.table.loans .tr { grid-template-columns: 50px 1fr 100px 100px 90px 90px 1fr; }
+.asset { margin: 2px 0; }
+.locked { color: #e67e22; }
+
+/* investments */
+#cInvest, #cCashout { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+.table.invest .tr { grid-template-columns: 50px 1fr 150px 100px 100px 100px 1fr; }
+#ivPrice { color: #f1c40f; font-weight: 700; }
+
+/* Dropdown lists: dark popup with readable text (the game browser defaults to a white popup) */
+select { color-scheme: dark; }
+select option, select optgroup {
+    background: #0d1015;
+    color: #ffffff;
+}
+select option:checked, select option:hover {
+    background: #1f618d;
+    color: #ffffff;
+}
+
+/* Buttons that replace dropdown lists */
+.chips { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.chips.hidden { display: none; }
+.chip {
+    width: 100%;
+    padding: 9px 12px;
+    text-align: left;
+    background: #0d1015;
+    border: 1px solid #2a3038;
+    border-radius: 8px;
+    color: #c9d3dc;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.chip:hover { border-color: #5aa9ff; }
+.chip.active { background: #1f618d; border-color: #5aa9ff; color: #ffffff; }

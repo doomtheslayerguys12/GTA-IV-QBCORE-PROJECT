@@ -260,19 +260,57 @@ end
 -- State -> client
 ---------------------------------------------------------------------------
 
+-- Stashes: storage another script owns (a safe deposit box...) shown on the right side instead of the ground.
+-- [src] = { id, label, items, slots, maxWeight, x, y, z, range, expires, onChange }
+local openStash = {}
+
 local function sendState(src)
     local p = QBCore.Players[src]
     if not p or not p.inventory or not Player.IsConnected(src) then return end
-    local d = openGround[src] and drops[openGround[src]]
+    local s = openStash[src]
+    local d = not s and openGround[src] and drops[openGround[src]]
     local equippedSlot = findEquipped(p)
     Events.CallRemote("qb-core:client:inventoryState", src, { JSON.Encode({
         items = toList(p.inventory),
         slots = Cfg.Slots,
         maxWeight = Cfg.MaxWeight,
-        ground = d and toList(d.items) or {},
-        groundSlots = Cfg.GroundSlots,
+        ground = s and toList(s.items) or (d and toList(d.items) or {}),
+        groundSlots = s and s.slots or Cfg.GroundSlots,
+        groundTitle = s and s.label or nil,
+        groundMax = s and s.maxWeight or nil,
         equipped = equippedSlot or 0,
     }) })
+end
+
+-- Item lists <-> the JSON list saved in the database (for other scripts' storage)
+function QBCore.ItemsToList(items) return toList(items) end
+function QBCore.ItemsFromList(list, maxSlots) return fromList(list, maxSlots) end
+
+-- Show a stash next to the player's pockets (other scripts check access first).
+-- stash = { id, label, items (shared table), slots, maxWeight, x, y, z, range, seconds, onChange = function() end }
+function QBCore.OpenStash(src, stash)
+    if not QBCore.Players[src] or not QBCore.Players[src].inventory then return false end
+    stash.expires = os.time() + (stash.seconds or 300)
+    openStash[src] = stash
+    openGround[src] = nil
+    sendState(src)
+    Events.CallRemote("qb-core:client:inventoryOpenStash", src, {})
+    return true
+end
+
+function QBCore.CloseStash(src)
+    if openStash[src] then
+        openStash[src] = nil
+        if Player.IsConnected(src) then Events.CallRemote("qb-core:client:inventoryForceClose", src, {}) end
+    end
+end
+
+-- refresh everyone looking at the same stash
+local function stashChanged(s)
+    if s.onChange then pcall(s.onChange) end
+    for src, other in pairs(openStash) do
+        if other.id == s.id then sendState(src) end
+    end
 end
 
 local function savePlayer(src)
@@ -376,20 +414,33 @@ Events.Subscribe("qb-core:server:inventoryOpen", function(x, y, z)
     local src = Events.GetSource()
     if not getPlayer(src) then return end
     setPos(src, x, y, z)
+    openStash[src] = nil -- pressing I shows the ground again
     local d = nearestDrop(src)
     openGround[src] = d and d.id or nil
     sendState(src)
 end, true)
 
 Events.Subscribe("qb-core:server:inventoryClose", function()
-    openGround[Events.GetSource()] = nil
+    local src = Events.GetSource()
+    openGround[src] = nil
+    openStash[src] = nil
 end, true)
 
 -- "player" = pockets, "ground" = the pile shown on the right (created when you drop onto an empty ground)
+-- or the open stash (safe deposit box...)
 local function resolve(src, kind, create)
     local p = QBCore.Players[src]
     if kind == "player" then return playerContainer(src) end
     if kind ~= "ground" then return nil end
+    local s = openStash[src]
+    if s then
+        if os.time() > s.expires then return nil end
+        if s.x and p.pos then
+            local dx, dy, dz = s.x - p.pos.x, s.y - p.pos.y, s.z - p.pos.z
+            if math.sqrt(dx * dx + dy * dy + dz * dz) > (s.range or 3.0) then return nil end
+        end
+        return { kind = "stash", stash = s, items = s.items, slots = s.slots, maxWeight = s.maxWeight }
+    end
     local d = openGround[src] and drops[openGround[src]]
     if d and not nearDrop(p, d, src) then d = nil end
     if not d and create then d = createDrop(src) end
@@ -408,7 +459,7 @@ Events.Subscribe("qb-core:server:inventoryMove", function(fromKind, fromSlot, to
     if not it then return sendState(src) end
     local to = resolve(src, toKind, true)
     if not to then
-        notify(src, "You can't drop items here")
+        notify(src, openStash[src] and "The box is closed - open it again" or "You can't drop items here")
         return sendState(src)
     end
     if toSlot < 1 or toSlot > to.slots then return sendState(src) end
@@ -448,6 +499,7 @@ Events.Subscribe("qb-core:server:inventoryMove", function(fromKind, fromSlot, to
     if err then notify(src, err) end
     if from.drop then dropChanged(from.drop) end
     if to.drop and to.drop ~= from.drop then dropChanged(to.drop) end
+    if from.stash then stashChanged(from.stash) elseif to.stash then stashChanged(to.stash) end
     if from.kind == "player" or to.kind == "player" then
         changed(src)
     else
@@ -620,8 +672,23 @@ Events.Subscribe("qb-core:server:setNationality", function(text)
     end
 end, true)
 
+-- stashes close by themselves after their time is up
+Thread.Create(function()
+    while true do
+        Thread.Pause(5000)
+        local now = os.time()
+        for src, s in pairs(openStash) do
+            if now > s.expires then
+                QBCore.CloseStash(src)
+                notify(src, (s.label or "Storage") .. " closed")
+            end
+        end
+    end
+end)
+
 Events.Subscribe("playerDisconnect", function(id)
     openGround[id] = nil
+    openStash[id] = nil
     lastUse[id] = nil
 end)
 
@@ -676,6 +743,32 @@ function QBCore.RemoveItem(src, name, amount)
     removeAmount(c.items, name, amount)
     changed(src)
     return true
+end
+
+-- Every stack of an item with its details: { { slot, amount, info }, ... }
+function QBCore.FindItems(src, name)
+    local c = playerContainer(src)
+    local list = {}
+    if not c then return list end
+    for slot, it in pairs(c.items) do
+        if it.name == name then list[#list + 1] = { slot = slot, amount = it.amount, info = it.info } end
+    end
+    return list
+end
+
+-- Removes every stack of an item whose details match: QBCore.RemoveItemsWhere(src, "company_id", function(info) ... end)
+function QBCore.RemoveItemsWhere(src, name, match)
+    local c = playerContainer(src)
+    if not c then return 0 end
+    local removed = 0
+    for slot, it in pairs(c.items) do
+        if it.name == name and match(type(it.info) == "table" and it.info or {}) then
+            removed = removed + it.amount
+            c.items[slot] = nil
+        end
+    end
+    if removed > 0 then changed(src) end
+    return removed
 end
 
 function QBCore.GetItemCount(src, name)

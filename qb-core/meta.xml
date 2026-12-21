@@ -14,6 +14,12 @@
   <script type="server" src="server/phone.lua" />
   <script type="server" src="server/inventory.lua" />
   <script type="server" src="server/bank.lua" />
+  <script type="server" src="server/jobs.lua" />
+  <script type="server" src="server/heist.lua" />
+  <script type="server" src="server/bankwork.lua" />
+  <script type="server" src="server/loans.lua" />
+  <script type="server" src="server/invest.lua" />
+  <script type="server" src="server/admin.lua" />
   <script type="server" src="server/main.lua" />
 
   <!-- Client only (downloaded by each player) -->
@@ -25,6 +31,10 @@
   <script type="client" src="client/phone.lua" />
   <script type="client" src="client/inventory.lua" />
   <script type="client" src="client/bank.lua" />
+  <script type="client" src="client/admin.lua" />
+  <script type="client" src="client/heist.lua" />
+  <script type="client" src="client/jobs.lua" />
+  <script type="client" src="client/bankwork.lua" />
 
   <!-- WebUI files (every file the page loads must be listed) -->
   <file src="html/login/index.html" />
@@ -51,4 +61,10 @@
   <file src="html/hud/index.html" />
   <file src="html/hud/style.css" />
   <file src="html/hud/script.js" />
+  <file src="html/heist/index.html" />
+  <file src="html/heist/style.css" />
+  <file src="html/heist/script.js" />
+  <file src="html/bankwork/index.html" />
+  <file src="html/bankwork/style.css" />
+  <file src="html/bankwork/script.js" />
 </meta>

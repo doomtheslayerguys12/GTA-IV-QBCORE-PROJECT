@@ -208,6 +208,19 @@ Events.Subscribe("qb-core:client:inventoryState", function(json)
     if ui then WebUI.CallEvent(ui, "state", { json }) end
 end, true)
 
+-- the server opened a stash (safe deposit box...) for us: show the inventory without asking for the ground
+Events.Subscribe("qb-core:client:inventoryOpenStash", function()
+    if not ui or isOpen then return end
+    isOpen = true
+    WebUI.SetVisible(ui, true)
+    WebUI.SetFocus(ui)
+    WebUI.CallEvent(ui, "open", {})
+end, true)
+
+Events.Subscribe("qb-core:client:inventoryForceClose", function()
+    closeInventory()
+end, true)
+
 -- an ID card shown by us (fromOther = false) or by a player next to us
 Events.Subscribe("qb-core:client:showIdCard", function(json, fromOther)
     if not ui then return end
@@ -260,7 +273,8 @@ Events.Subscribe("chatCommand", function(message)
     local cmd, a, b, c = message:match("^(/%S+)%s*(%S*)%s*(%S*)%s*(%S*)")
     if cmd == "/giveitem" then
         if a == "" then
-            Chat.AddMessage("Usage: /giveitem <item> <amount> [server id]   (item names: shared/items.lua)")
+            -- no < > here: the chat treats them as formatting and hides the text
+            Chat.AddMessage("Usage: /giveitem itemname amount [server id]   (item names: shared/items.lua)")
             return
         end
         Events.CallRemote("qb-core:server:inventoryAdminGive", { a, tonumber(b) or 1, tonumber(c) or -1 })

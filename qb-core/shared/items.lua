@@ -17,6 +17,8 @@
 QBConfig.Items = {
     -- Documents (card = true: "use" shows it to you and the players next to you)
     id_card  = { label = "Citizen ID Card", icon = "🪪", weight = 50, unique = true, card = true, description = "Your official ID. Use it to show it to people around you." },
+    loan_document = { label = "Loan Document", icon = "📄", weight = 10, unique = true, description = "Bank of Liberty loan agreement. Show it to your boss so your salary pays the loan." },
+    company_id = { label = "Company ID", icon = "📛", weight = 20, unique = true, description = "Staff badge. Opens the staff-only doors at your workplace." },
 
     -- Money (1 item = $1; weightless so carrying cash never fills your pockets)
     cash     = { label = "Cash", icon = "💵", weight = 0, description = "Dollar bills. Deposit it at a bank or ATM." },
@@ -56,4 +58,14 @@ QBConfig.Items = {
     weapon_m4            = { label = "Carbine Rifle",  icon = "🔫", weight = 3500, unique = true, weapon = 15, ammo = "rifle_ammo",   description = "M4 carbine." },
     weapon_combatsniper  = { label = "Combat Sniper",  icon = "🔫", weight = 6000, unique = true, weapon = 16, ammo = "sniper_ammo",  description = "Semi-automatic sniper." },
     weapon_sniper        = { label = "Sniper Rifle",   icon = "🔫", weight = 6000, unique = true, weapon = 17, ammo = "sniper_ammo",  description = "Bolt-action sniper." },
+
+    -- Heist tools (used up at the bank's locked points, not from the inventory)
+    lockpick    = { label = "Lockpick",        icon = "🪛", weight = 100,  description = "Opens simple locks. Might break." },
+    hack_laptop = { label = "Hacking Laptop",  icon = "💻", weight = 2000, description = "Cracks electronic vault locks." },
+    thermite    = { label = "Thermite Charge", icon = "🧨", weight = 1000, description = "Burns through heavy steel doors." },
+
+    -- Heist loot
+    gold_bar    = { label = "Gold Bar",   icon = "🥇", weight = 2000, description = "A heavy bar of gold. Worth a lot to the right buyer." },
+    silver_bar  = { label = "Silver Bar", icon = "🥈", weight = 1000, description = "A bar of silver. Worth something to the right buyer." },
+    diamond     = { label = "Diamond",    icon = "💎", weight = 5,    description = "A cut diamond. Small, very valuable." },
 }

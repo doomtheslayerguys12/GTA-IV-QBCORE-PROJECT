@@ -1,0 +1,111 @@
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #e8ecef;
+    user-select: none;
+}
+
+.hidden { display: none !important; }
+
+.panel {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 620px;
+    padding: 28px 34px;
+    background: rgba(12, 16, 20, 0.92);
+    border: 1px solid #2c3a44;
+    border-radius: 10px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+    text-align: center;
+}
+
+.title { font-size: 24px; font-weight: 800; letter-spacing: 3px; color: #f1c40f; }
+.hint { margin-top: 8px; font-size: 16px; color: #aab5bd; }
+.foot { margin-top: 18px; font-size: 13px; color: #6d7a83; }
+
+/* Lockpick */
+.track {
+    position: relative;
+    height: 46px;
+    margin-top: 24px;
+    background: #1d262d;
+    border: 1px solid #34434e;
+    border-radius: 6px;
+    overflow: hidden;
+}
+.zone { position: absolute; top: 0; bottom: 0; background: rgba(46, 204, 113, 0.55); }
+.pin {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 6px;
+    margin-left: -3px;
+    background: #ecf0f1;
+    box-shadow: 0 0 8px #fff;
+}
+.track.hit { border-color: #2ecc71; }
+.track.miss { border-color: #e74c3c; background: #3a1d1d; }
+
+.pins { display: flex; justify-content: center; gap: 10px; margin-top: 16px; }
+.pins span { width: 18px; height: 18px; border-radius: 50%; background: #34434e; }
+.pins span.done { background: #2ecc71; }
+
+/* Hack */
+.hack { font-family: Consolas, "Courier New", monospace; border-color: #1f6f3f; }
+.hack .title { color: #2ecc71; }
+.code {
+    margin-top: 22px;
+    height: 64px;
+    font-size: 50px;
+    font-weight: 700;
+    letter-spacing: 14px;
+    color: #2ecc71;
+    text-shadow: 0 0 12px rgba(46, 204, 113, 0.7);
+}
+#hackInput {
+    width: 360px;
+    margin-top: 14px;
+    padding: 10px;
+    font: 700 34px Consolas, monospace;
+    letter-spacing: 10px;
+    text-align: center;
+    text-transform: uppercase;
+    color: #2ecc71;
+    background: #0b1510;
+    border: 1px solid #1f6f3f;
+    border-radius: 6px;
+    outline: none;
+}
+.timer { height: 6px; margin: 18px auto 0; width: 360px; background: #17241c; border-radius: 3px; overflow: hidden; }
+#hackTimer { height: 100%; width: 100%; background: #2ecc71; }
+
+/* Progress */
+.progress {
+    position: absolute;
+    left: 50%;
+    bottom: 140px;
+    transform: translateX(-50%);
+    width: 460px;
+    text-align: center;
+}
+.progress .label {
+    font-size: 20px;
+    font-weight: 700;
+    text-shadow: 0 0 4px #000, 2px 2px 2px #000;
+}
+.progress .bar {
+    height: 14px;
+    margin-top: 8px;
+    background: rgba(0, 0, 0, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 7px;
+    overflow: hidden;
+}
+#progressFill { height: 100%; width: 0; background: linear-gradient(90deg, #f39c12, #f1c40f); }

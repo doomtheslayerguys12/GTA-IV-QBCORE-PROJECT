@@ -48,7 +48,12 @@ function render() {
     bar.classList.toggle("full", w / state.maxWeight > 0.9);
 
     const groundCount = arr(state.ground).length;
-    $("groundInfo").textContent = groundCount ? `${kg(weightOf(state.ground))} kg` : "Drop items here";
+    $("groundTitle").textContent = state.groundTitle || "Ground";
+    if (state.groundMax) {
+        $("groundInfo").textContent = `${kg(weightOf(state.ground))} / ${kg(state.groundMax)} kg`;
+    } else {
+        $("groundInfo").textContent = groundCount ? `${kg(weightOf(state.ground))} kg` : "Drop items here";
+    }
 }
 
 function fill(grid, kind, count, map) {
@@ -97,6 +102,18 @@ function showTooltip(cell, x, y) {
         html += `<div class="t-row">Name: ${esc(info.firstname)} ${esc(info.lastname || "")}</div>`;
         html += `<div class="t-row">Nationality: ${esc(info.nationality || "Unknown")}</div>`;
         html += `<div class="t-row">Use = show it to people next to you</div>`;
+    }
+    if (it.name === "company_id" && info.company) {
+        html += `<div class="t-row">Company: ${esc(info.company)}</div>`;
+        html += `<div class="t-row">Name: ${esc(info.name || "")}</div>`;
+        html += `<div class="t-row">Role: ${esc(info.role || "")}</div>`;
+        html += `<div class="t-row">Staff ID: ${esc(info.citizenid || "")}</div>`;
+    }
+    if (it.name === "loan_document" && info.loan) {
+        html += `<div class="t-row">Loan #${esc(info.loan)} &middot; ${esc(info.name || "")}</div>`;
+        html += `<div class="t-row">Borrowed: $${esc(info.amount)} &middot; To repay: $${esc(info.total)}</div>`;
+        html += `<div class="t-row">${esc(info.terms || "")}</div>`;
+        html += `<div class="t-row">Accountant: ${esc(info.accountant || "")}</div>`;
     }
     if (d.weapon) html += `<div class="t-row">Use = take out / put away</div>`;
     else if (d.use) html += `<div class="t-row">Use = consume 1</div>`;
@@ -329,6 +346,8 @@ if (inGame) {
                 maxWeight: s.maxWeight || 120000,
                 ground: arr(s.ground),
                 groundSlots: s.groundSlots || 30,
+                groundTitle: s.groundTitle || "",
+                groundMax: s.groundMax || 0,
                 equipped: s.equipped || 0,
             };
             render();

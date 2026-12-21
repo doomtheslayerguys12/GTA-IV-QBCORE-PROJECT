@@ -168,7 +168,33 @@ async function render() {
     }
     if (token !== renderToken) return; // a newer render started meanwhile
     $("app").innerHTML = html;
+    $("app").querySelectorAll("select").forEach(enhanceSelect);
     if (AFTER[S.view]) AFTER[S.view](S.params);
+}
+
+// The game browser draws dropdown lists white-on-white, so every <select> is shown as a list of
+// buttons instead. The real <select> stays (hidden) and keeps its value, so the rest of the code is unchanged.
+function enhanceSelect(sel) {
+    if (sel._chips) return;
+    const box = document.createElement("div");
+    box.className = "chips";
+    sel.after(box);
+    sel.style.display = "none";
+    sel._chips = box;
+    const build = () => {
+        box.innerHTML = "";
+        box.classList.toggle("hidden", sel.classList.contains("hidden"));
+        [...sel.options].forEach((o) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "chip" + (o.value === sel.value ? " active" : "");
+            b.textContent = o.textContent;
+            b.onclick = () => { sel.value = o.value; sel.dispatchEvent(new Event("change")); build(); };
+            box.appendChild(b);
+        });
+    };
+    build();
+    new MutationObserver(build).observe(sel, { childList: true, attributes: true, attributeFilter: ["class"] });
 }
 
 function header(title, right) {
@@ -423,6 +449,7 @@ const VIEWS = {
                 <div class="bank-balance">${money(b.balance)}</div>
                 <div class="sub">Account: <b>${esc(b.citizenid)}</b> · Cash on you: ${money(b.cash)}</div>
                 <button class="btn full" style="margin-top:10px" data-action="bankTransferView">Send money</button>
+                <button class="btn full" style="margin-top:8px" data-action="investView">📈 Investments</button>
             </div>
             <div class="section muted">Recent activity</div>` +
             (list.length ? list.map((h) => `
@@ -430,6 +457,50 @@ const VIEWS = {
                     <div class="grow"><div class="title">${esc(h.description)}</div><div class="sub">${fmtTime(h.created_at)}</div></div>
                     <div class="bank-amt ${h.amount >= 0 ? "plus" : "minus"}">${h.amount >= 0 ? "+" : ""}${money(h.amount)}</div>
                 </div>`).join("") : `<div class="empty">No transactions yet</div>`);
+    },
+
+    async invest() {
+        const d = await api("investInfo");
+        const p = d.products || {};
+        const hist = arr(d.history).map((h) => Number(h.price));
+        let chart = "";
+        if (hist.length > 1) {
+            const min = Math.min(...hist), max = Math.max(...hist), span = max - min || 1;
+            const pts = hist.map((v, i) => `${(i / (hist.length - 1)) * 280},${60 - ((v - min) / span) * 56 - 2}`).join(" ");
+            const up = hist[hist.length - 1] >= hist[0];
+            chart = `<svg viewBox="0 0 280 60" class="invest-chart"><polyline points="${pts}" fill="none"
+                stroke="${up ? "#2ecc71" : "#e74c3c"}" stroke-width="2"/></svg>`;
+        }
+        const list = arr(d.list);
+        const terms = arr(p.terms).map((t) => `<option value="term:${t.days}">Term ${t.days} days: +${t.percent}% (locked)</option>`).join("");
+        return header("Investments") + `
+            <div class="section bank-card">
+                <div class="sub">${esc(p.fundName || "Market fund")}</div>
+                <div class="bank-balance">$${Number(p.price || 0).toFixed(2)}</div>
+                ${chart}
+                <div class="sub">Last 24 hours · Bank: ${money(d.balance)}</div>
+            </div>
+            <div class="section">
+                <select id="invProduct">
+                    <option value="savings">Savings: +${p.savings}% a day, never loses</option>
+                    <option value="fund">Market fund: risky, can go up or down</option>
+                    ${terms}
+                </select>
+                <input id="invAmount" type="number" min="${p.min || 100}" placeholder="Amount ($)">
+                <button class="btn full" data-action="investBuy">Invest</button>
+                <p class="muted" style="margin-top:6px">${p.earlyFee}% fee if you cash out savings/fund within ${p.earlyHours}h.
+                    Ending a term early: ${p.termPenalty}% penalty, no interest.</p>
+            </div>
+            <div class="section muted">My investments</div>` +
+            (list.length ? list.map((i) => `
+                <div class="list-item">
+                    <div class="grow"><div class="title">#${i.id} ${esc(i.label)}${i.product === "term" ? ` (${i.days}d)` : ""}</div>
+                        <div class="sub">In ${money(i.principal)} · Now ${money(i.value)}${i.matures_at ? " · ends " + fmtTime(i.matures_at) : ""}</div></div>
+                    <div class="grow" style="text-align:right">
+                        <div class="bank-amt ${i.profit >= 0 ? "plus" : "minus"}">${i.profit >= 0 ? "+" : ""}${money(i.profit)}</div>
+                        <button class="btn" data-action="investSell" data-id="${i.id}">Cash out ${money(i.cashout)}</button>
+                    </div>
+                </div>`).join("") : `<div class="empty">Nothing invested yet</div>`);
     },
 
     bankTransfer() {
@@ -666,6 +737,25 @@ const ACTIONS = {
         } catch (e) { toast(e.message); }
     },
     bankTransferView() { go("bankTransfer"); },
+    investView() { go("invest"); },
+    async investBuy() {
+        const choice = $("invProduct").value;
+        const amount = parseInt($("invAmount").value, 10);
+        if (!amount || amount < 1) return toast("Enter an amount");
+        const [product, days] = choice.split(":");
+        try {
+            const res = await api("investBuy", { product, amount, days: Number(days || 0) });
+            toast(res.message || "Invested");
+            render();
+        } catch (e) { toast(e.message); }
+    },
+    async investSell(d) {
+        try {
+            const res = await api("investSell", { id: Number(d.id) });
+            toast(res.message || "Cashed out");
+            render();
+        } catch (e) { toast(e.message); }
+    },
     async bankSend() {
         const to = $("bankTo").value.trim().toUpperCase();
         const amount = parseInt($("bankAmount").value, 10);

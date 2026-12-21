@@ -74,19 +74,43 @@ end
 Events.Subscribe("qb-core:server:playerSpawned", function(src)
     local p = QBCore.Players[src]
     if not p or not p.character then return end
-    local rows = Database.Select("SELECT bank FROM characters WHERE id = ?", { p.character.id })
+    local rows = Database.Select("SELECT bank, account_open FROM characters WHERE id = ?", { p.character.id })
     local bank = rows[1] and rows[1].bank
     if bank == nil then
-        -- first time: start money
+        -- first time: start cash only. The bank account (and the start bank money) comes from an accountant.
         p.bank = 0
-        setBank(src, p, Cfg.StartBank, "start", Cfg.StartBank, "Welcome to Liberty City")
+        p.account = false
+        Database.Execute("UPDATE characters SET bank = 0, account_open = 0 WHERE id = ?", { p.character.id })
         if Cfg.StartCash > 0 then QBCore.AddItem(src, "cash", Cfg.StartCash) end
-        notify(src, ("Welcome! You have %s cash and %s in the bank"):format(money(Cfg.StartCash), money(Cfg.StartBank)))
+        notify(src, ("Welcome! You have %s cash. Open a bank account with an accountant at the Bank of Liberty")
+            :format(money(Cfg.StartCash)))
     else
         p.bank = toInt(bank) or 0
+        p.account = toInt(rows[1].account_open) ~= 0
     end
     sendMoney(src)
 end)
+
+local NO_ACCOUNT = "You don't have a bank account - an accountant at the Bank of Liberty can open one"
+QBCore.NoAccountText = NO_ACCOUNT
+
+function QBCore.HasAccount(src)
+    local p = QBCore.Players[src]
+    return p ~= nil and p.account == true
+end
+
+-- Accountant opens the account: start bank money is paid in
+function QBCore.OpenAccount(src, by)
+    local p = playerBySrc(src)
+    if not p then return false, "Customer not ready" end
+    if p.account then return false, "This customer already has an account" end
+    p.account = true
+    Database.Execute("UPDATE characters SET account_open = 1 WHERE id = ?", { p.character.id })
+    setBank(src, p, p.bank + Cfg.StartBank, "start", Cfg.StartBank, "Account opened - welcome to the Bank of Liberty")
+    QBCore.Log(("Bank: account opened for %s %s (%s) by %s"):format(p.character.firstname, p.character.lastname,
+        p.character.citizenid, tostring(by)))
+    return true, ("Account opened! Account number %s, %s welcome money added"):format(p.character.citizenid, money(Cfg.StartBank))
+end
 
 ---------------------------------------------------------------------------
 -- API for other scripts (jobs, shops...)
@@ -105,7 +129,7 @@ end
 function QBCore.AddBank(src, amount, description)
     local p = playerBySrc(src)
     amount = toInt(amount)
-    if not p or not amount or amount <= 0 then return false end
+    if not p or not p.account or not amount or amount <= 0 then return false end
     setBank(src, p, p.bank + amount, "deposit", amount, description or "Deposit")
     return true
 end
@@ -114,7 +138,7 @@ end
 function QBCore.RemoveBank(src, amount, description)
     local p = playerBySrc(src)
     amount = toInt(amount)
-    if not p or not amount or amount <= 0 or p.bank < amount then return false end
+    if not p or not p.account or not amount or amount <= 0 or p.bank < amount then return false end
     setBank(src, p, p.bank - amount, "payment", -amount, description or "Payment")
     return true
 end
@@ -123,16 +147,24 @@ end
 -- Operations
 ---------------------------------------------------------------------------
 
-local function checkAmount(amount)
+-- limit: self-service (bank doors, ATMs, phone) uses Cfg.SelfServiceLimit; a cashier at the counter can go up to MaxTransaction
+local function checkAmount(amount, limit)
+    limit = math.min(limit or Cfg.MaxTransaction, Cfg.MaxTransaction)
     amount = toInt(amount)
     if not amount or amount < 1 then return nil, "Enter an amount" end
-    if amount > Cfg.MaxTransaction then return nil, "Max " .. money(Cfg.MaxTransaction) .. " at once" end
+    if amount > limit then
+        if limit < Cfg.MaxTransaction then
+            return nil, "Max " .. money(limit) .. " here - see a cashier at the bank counter for more"
+        end
+        return nil, "Max " .. money(limit) .. " at once"
+    end
     return amount
 end
 
-local function deposit(src, p, amount)
+local function deposit(src, p, amount, limit)
+    if not p.account then return false, NO_ACCOUNT end
     local err
-    amount, err = checkAmount(amount)
+    amount, err = checkAmount(amount, limit)
     if not amount then return false, err end
     if QBCore.GetCash(src) < amount then return false, "You don't have that much cash" end
     if not QBCore.RemoveCash(src, amount) then return false, "You don't have that much cash" end
@@ -140,9 +172,10 @@ local function deposit(src, p, amount)
     return true, "Deposited " .. money(amount)
 end
 
-local function withdraw(src, p, amount)
+local function withdraw(src, p, amount, limit)
+    if not p.account then return false, NO_ACCOUNT end
     local err
-    amount, err = checkAmount(amount)
+    amount, err = checkAmount(amount, limit)
     if not amount then return false, err end
     if p.bank < amount then return false, "Not enough money in the bank" end
     local ok, why = QBCore.AddCash(src, amount)
@@ -152,9 +185,10 @@ local function withdraw(src, p, amount)
 end
 
 -- to = citizen ID (shown on the ID card)
-local function transfer(src, p, to, amount, note)
+local function transfer(src, p, to, amount, note, limit)
+    if not p.account then return false, NO_ACCOUNT end
     local err
-    amount, err = checkAmount(amount)
+    amount, err = checkAmount(amount, limit)
     if not amount then return false, err end
     if type(to) ~= "string" then return false, "Enter a citizen ID" end
     to = to:upper():gsub("%s", "")
@@ -167,10 +201,12 @@ local function transfer(src, p, to, amount, note)
     local targetSrc, tp = onlineByCitizenId(to)
     local targetName
     if tp then
+        if not tp.account then return false, "That citizen has no bank account" end
         targetName = tp.character.firstname .. " " .. tp.character.lastname
     else
-        local rows = Database.Select("SELECT firstname, lastname FROM characters WHERE citizenid = ?", { to })
+        local rows = Database.Select("SELECT firstname, lastname, account_open FROM characters WHERE citizenid = ?", { to })
         if not rows[1] then return false, "No citizen with ID " .. to end
+        if toInt(rows[1].account_open) == 0 then return false, "That citizen has no bank account" end
         targetName = rows[1].firstname .. " " .. rows[1].lastname
     end
 
@@ -193,6 +229,18 @@ local function transfer(src, p, to, amount, note)
     return true, "Sent " .. money(amount) .. " to " .. targetName
 end
 
+-- For the bank counter (server/bankwork.lua): same operations, served by a cashier, up to MaxTransaction
+QBCore.BankCounter = {
+    deposit = function(src, amount) local p = playerBySrc(src); if not p then return false, "Customer not ready" end
+        return deposit(src, p, amount, Cfg.MaxTransaction) end,
+    withdraw = function(src, amount) local p = playerBySrc(src); if not p then return false, "Customer not ready" end
+        return withdraw(src, p, amount, Cfg.MaxTransaction) end,
+    transfer = function(src, to, amount, note) local p = playerBySrc(src); if not p then return false, "Customer not ready" end
+        return transfer(src, p, to, amount, note, Cfg.MaxTransaction) end,
+    history = function(citizenid, limit) return history(citizenid, limit) end,
+    money = money,
+}
+
 ---------------------------------------------------------------------------
 -- Bank / ATM screen
 ---------------------------------------------------------------------------
@@ -212,6 +260,22 @@ local function loadSpots()
                       x = tonumber(r.x), y = tonumber(r.y), z = tonumber(r.z) }
     end
 end
+
+-- Empty table (fresh database): fill it with Config.Money.DefaultSpots
+local function seedSpots()
+    if not QBCore.DB.Connected then return end
+    local rows = Database.Select("SELECT COUNT(*) AS n FROM money_spots", {})
+    if (toInt(rows[1] and rows[1].n) or 0) > 0 then return end
+    local added = 0
+    for _, s in ipairs(Cfg.DefaultSpots or {}) do
+        Database.Insert([[
+            INSERT INTO money_spots (kind, label, x, y, z, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ]], { s.kind == "atm" and "atm" or "bank", s.label, s.x, s.y, s.z, "config", os.time() })
+        added = added + 1
+    end
+    if added > 0 then QBCore.Log("Bank: added " .. added .. " default banks / ATMs to the database") end
+end
+seedSpots()
 loadSpots()
 
 local function spotsJson()
@@ -331,6 +395,10 @@ Events.Subscribe("qb-core:server:bankOpen", function(kind, index, x, y, z)
     local src = Events.GetSource()
     local p = playerBySrc(src)
     if not p then return end
+    if not p.account then
+        Events.CallRemote("qb-core:client:bankClose", src, {})
+        return notify(src, NO_ACCOUNT)
+    end
     kind = kind == "atm" and "atm" or "bank"
     index = toInt(index)
     setPos(p, x, y, z)
@@ -362,11 +430,11 @@ Events.Subscribe("qb-core:server:bankAction", function(action, amount, to, note,
 
     local ok, msg
     if action == "deposit" then
-        ok, msg = deposit(src, p, amount)
+        ok, msg = deposit(src, p, amount, Cfg.SelfServiceLimit)
     elseif action == "withdraw" then
-        ok, msg = withdraw(src, p, amount)
+        ok, msg = withdraw(src, p, amount, Cfg.SelfServiceLimit)
     elseif action == "transfer" and p.bankAt.kind == "bank" then
-        ok, msg = transfer(src, p, to, amount, note)
+        ok, msg = transfer(src, p, to, amount, note, Cfg.SelfServiceLimit)
     else
         ok, msg = false, "Not available here"
     end
@@ -381,6 +449,7 @@ local phone = QBCore.PhoneHandlers or {}
 
 phone.bankInfo = function(src, player)
     if not player.bank then return nil, "Bank not ready" end
+    if not player.account then return nil, NO_ACCOUNT end
     return {
         balance = player.bank,
         cash = QBCore.GetCash(src),
@@ -392,7 +461,7 @@ end
 
 phone.bankTransfer = function(src, player, data)
     if not player.bank then return nil, "Bank not ready" end
-    local ok, msg = transfer(src, player, data.to, data.amount, data.note)
+    local ok, msg = transfer(src, player, data.to, data.amount, data.note, Cfg.SelfServiceLimit)
     if not ok then return nil, msg end
     return { message = msg, balance = player.bank }
 end

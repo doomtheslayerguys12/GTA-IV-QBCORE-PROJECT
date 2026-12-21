@@ -455,3 +455,47 @@ body.capturing .camera { visibility: hidden; } /* nothing of ours in the photo *
 .bank-amt { font-weight: 700; white-space: nowrap; margin-left: 8px; }
 .bank-amt.plus { color: #2ecc71; }
 .bank-amt.minus { color: #e74c3c; }
+
+/* Investments */
+select {
+    width: 100%;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: #0d1015;
+    border: 1px solid #2a3038;
+    border-radius: 8px;
+    color: #fff;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+}
+.invest-chart { width: 100%; height: 60px; margin: 6px 0; }
+
+/* Dropdown lists: dark popup with readable text (the game browser defaults to a white popup) */
+select { color-scheme: dark; }
+select option, select optgroup {
+    background: #0d1015;
+    color: #ffffff;
+}
+select option:checked, select option:hover {
+    background: #1f618d;
+    color: #ffffff;
+}
+
+/* Buttons that replace dropdown lists */
+.chips { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.chips.hidden { display: none; }
+.chip {
+    width: 100%;
+    padding: 9px 12px;
+    text-align: left;
+    background: #0d1015;
+    border: 1px solid #2a3038;
+    border-radius: 8px;
+    color: #c9d3dc;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.chip:hover { border-color: #5aa9ff; }
+.chip.active { background: #1f618d; border-color: #5aa9ff; color: #ffffff; }

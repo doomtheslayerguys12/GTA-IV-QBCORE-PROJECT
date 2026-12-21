@@ -127,6 +127,7 @@ QBConfig.Money = {
     StartCash = 500,         -- given once to every character (new ones, and old ones on their next spawn)
     StartBank = 5000,
     MaxTransaction = 1000000, -- biggest single deposit / withdraw / transfer
+    SelfServiceLimit = 5000,  -- most per transaction at bank doors, ATMs and the phone; more needs a cashier
     UseKey = 18,             -- E: use a bank / ATM when standing at it
     UseRange = 1.5,          -- metres from the spot
 
@@ -139,6 +140,196 @@ QBConfig.Money = {
     --   /addatm <name>   ATM: withdraw and deposit only
     --   /delatm          remove the nearest bank or ATM (within 5 m)
     --   /atms            how many are placed
+    --
+    -- DefaultSpots: written into the database only when it has no spots at all
+    -- (a fresh / deleted qbcore.db), so these locations are never lost.
+    -- After that, the database is used and /addatm /delatm changes it.
+    DefaultSpots = {
+        { kind = "atm",  label = "ATM - Liberty City",             x = 937.55,   y = -554.71, z = 14.13 },
+        { kind = "bank", label = "Bank of Liberty - Liberty City", x = 947.58,   y = -550.50, z = 14.59 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 927.39,   y = -289.44, z = 18.40 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 896.40,   y = -308.65, z = 18.09 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 1158.82,  y = -233.19, z = 23.04 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 1318.91,  y = -26.55,  z = 28.26 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 1177.85,  y = 146.33,  z = 32.67 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 1221.79,  y = 172.40,  z = 32.56 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 1633.19,  y = 437.74,  z = 29.16 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 1789.89,  y = 842.66,  z = 16.58 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 2297.63,  y = 453.47,  z = 6.08 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 1197.98,  y = 635.97,  z = 38.68 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 1194.99,  y = 1708.81, z = 17.75 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 573.52,   y = 1399.90, z = 10.99 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -249.91,  y = 1362.46, z = 25.13 },
+        { kind = "bank", label = "Bank of Liberty - Liberty City", x = -249.60,  y = 1369.57, z = 25.02 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -249.91,  y = 1372.65, z = 25.02 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -406.37,  y = 1190.25, z = 14.76 },
+        { kind = "bank", label = "Bank of Liberty - Liberty City", x = -400.81,  y = 1195.94, z = 14.76 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -393.45,  y = 1203.18, z = 14.76 },
+        { kind = "bank", label = "Bank of Liberty - Liberty City", x = 50.31,    y = 1119.00, z = 14.71 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 50.24,    y = 1112.47, z = 14.67 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 50.24,    y = 1109.67, z = 14.67 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 52.48,    y = 514.01,  z = 14.66 },
+        { kind = "bank", label = "Bank of Liberty - Liberty City", x = 54.72,    y = 519.29,  z = 14.66 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 52.76,    y = 522.42,  z = 15.05 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -220.34,  y = 217.89,  z = 14.78 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -330.98,  y = 244.44,  z = 14.82 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 11.31,    y = -619.75, z = 14.76 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 11.01,    y = -622.82, z = 14.77 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -1150.26, y = 1281.39, z = 24.55 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -1221.34, y = 1346.99, z = 22.05 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -1242.86, y = 1125.49, z = 19.58 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -1476.73, y = 655.79,  z = 20.06 },
+    },
+}
+
+-- Bank heist: Bank of Liberty. Route: lobby -> door 1 ("Bank" doorway) -> vault door 1 -> stairs -> vault door 2 -> 6 lockers
+QBConfig.Heist = {
+    Name = "Bank of Liberty",
+    Lobby = { x = -21.81, y = -466.04, z = 15.41 }, -- alarm blip + where people are sent if stuck
+    MinPlayers = 2,         -- players online needed to start (set 1 to test alone)
+    ResetMinutes = 60,      -- after the alarm, the bank locks up and refills this long after
+    UseKey = 18,            -- E
+    UseRange = 1.5,
+    ThermiteSeconds = 20,   -- burn time on vault door 2
+
+    -- No NPCs inside the bank (box around the lobby, back office, stairs and vault; players are not affected)
+    NoNpcArea = {
+        min = { x = -30.0, y = -486.0, z = 5.0 },
+        max = { x = 8.0,   y = -458.0, z = 21.0 },
+        centre = { x = -11.0, y = -472.0, z = 12.0 }, radius = 17.0,
+    },
+    LootSeconds = 8,        -- time to empty one locker
+
+    -- The front doors are locked in free roam. The client unlocks them near the bank.
+    -- Game models from the GTAMods wiki. Positions: stand at the front door and type /bankdoor (admin).
+    FrontDoor = {
+        Models = { "cj_bank_door_L", "cj_bank_door_R" },
+        Positions = {}, -- { x = ..., y = ..., z = ... }  (one per door)
+    },
+
+    -- Locked points, in order. x/y/z/heading = where you stood facing through the door.
+    --   use      metres along the heading where you stand to use the tool (negative = before the spot)
+    --   barrier  metres along the heading where the invisible wall is while locked
+    --   width    how wide that wall is
+    --   tool     item needed (used up); game = minigame ("lockpick", "hack") or "thermite" (timer)
+    Doors = {
+        { label = "Back office door", x = -6.69, y = -474.00, z = 15.41, heading = 283.3,
+          use = 0.0, barrier = 1.5, width = 3.0, tool = "lockpick", game = "lockpick",
+          staffJob = "bank" }, -- bank staff with a Company ID walk through
+        { label = "Vault door 1",     x = 1.75,  y = -464.66, z = 15.41, heading = 287.7,
+          use = -0.5, barrier = 0.5, width = 3.0, tool = "hack_laptop", game = "hack",
+          staffJob = "bank" }, -- staff (and customers they escort) walk through to the safe deposit boxes
+        { label = "Vault door 2",     x = -15.37, y = -473.82, z = 8.91, heading = 102.6,
+          use = -1.0, barrier = 0.3, width = 3.0, tool = "thermite", game = "thermite",
+          staffJob = "bank" },
+    },
+
+    -- The 6 lockers in the basement vault (heading = facing the locker)
+    Lockers = {
+        { x = -17.40, y = -476.02, z = 8.91, heading = 271.0 },
+        { x = -17.40, y = -477.11, z = 8.91, heading = 277.2 },
+        { x = -18.92, y = -477.48, z = 8.91, heading = 168.4 },
+        { x = -21.35, y = -475.57, z = 8.91, heading = 91.7 },
+        { x = -21.35, y = -472.44, z = 8.91, heading = 93.8 },
+        { x = -17.03, y = -471.80, z = 8.91, heading = 274.2 },
+    },
+
+    -- What one locker gives (random amount between min and max)
+    Loot = {
+        { item = "cash",       min = 1500, max = 3500 },
+        { item = "gold_bar",   min = 0,    max = 2 },
+        { item = "silver_bar", min = 1,    max = 3 },
+        { item = "diamond",    min = 0,    max = 3 },
+    },
+}
+
+-- Jobs. One job per character. The boss (appointed by an admin) hires and fires the staff.
+--   area      box players must be inside to go on duty and get paid
+--   pay       paid into the bank every PayMinutes on duty
+QBConfig.Jobs = {
+    PayMinutes = 10,
+    OfferSeconds = 60,  -- how long a job offer stays open (/acceptjob)
+    List = {
+        bank = {
+            label = "Bank of Liberty",
+            area = { min = { x = -30.0, y = -486.0, z = 5.0 }, max = { x = 8.0, y = -458.0, z = 21.0 } },
+            roles = {
+                boss       = { label = "Bank Manager",    pay = 250 },
+                cashier    = { label = "Cashier",         pay = 150 },
+                accountant = { label = "Accountant",      pay = 200 },
+                helper     = { label = "Customer Helper", pay = 100 },
+            },
+        },
+    },
+}
+
+-- Bank workstations: staff sit at a computer (E), log in with their Company ID and work by role.
+--   counter seats: a customer stands at the window opposite (customer = where they stand) and asks for service
+--   office seats:  back office, no customers (transactions, customer lookup, safe deposit boxes)
+QBConfig.BankWork = {
+    Job = "bank",
+    UseKey = 18,          -- E
+    SeatRange = 1.2,
+    CustomerRange = 1.3,
+    RequestSeconds = 120, -- a customer's request waits this long for the employee
+    Seats = {
+        { kind = "counter", x = -5.90,  y = -469.56, z = 15.91, heading = 118.3, customer = { x = -7.56,  y = -470.41, z = 15.41 } },
+        { kind = "counter", x = -7.51,  y = -467.40, z = 15.91, heading = 143.0, customer = { x = -9.07,  y = -468.13, z = 15.41 } },
+        { kind = "counter", x = -8.92,  y = -465.22, z = 15.91, heading = 138.5, customer = { x = -10.45, y = -466.05, z = 15.41 } },
+        { kind = "counter", x = -10.40, y = -463.22, z = 15.91, heading = 130.6, customer = { x = -11.77, y = -464.05, z = 15.41 } },
+        { kind = "counter", x = -11.66, y = -460.88, z = 15.91, heading = 126.7, customer = { x = -13.41, y = -461.57, z = 15.41 } },
+        { kind = "office",  x = -3.84,  y = -466.29, z = 15.91, heading = 76.4 },
+        { kind = "office",  x = -5.71,  y = -463.84, z = 15.91, heading = 238.0 },
+        { kind = "office",  x = -8.85,  y = -459.55, z = 15.91, heading = 253.8 },
+        { kind = "office",  x = -6.79,  y = -462.24, z = 15.91, heading = 53.3 },
+    },
+
+    -- Loans: the accountant offers terms within these limits, the customer accepts and picks how to repay:
+    --   installments  equal payments taken from the bank every day; MissedToDefault misses = default
+    --   duedate       pay it all back before the due date (/repayloan or at the counter); unpaid = default
+    -- Default: the safe deposit box locked as collateral is emptied by the bank.
+    Loans = {
+        MaxAmount = 100000,
+        MinInterest = 5, MaxInterest = 30,   -- percent, for the whole loan
+        MinDays = 3, MaxDays = 30,
+        MaxActive = 1,                       -- loans one customer can have at a time
+        MissedToDefault = 3,
+        SalaryPercent = 50,                  -- part of each paycheck the employer pays towards a registered loan
+    },
+
+    -- Investments (phone Bank app or an accountant at the counter). The customer picks one or more:
+    --   savings  grows a fixed % every day, never loses
+    --   fund     Liberty Market Fund: its price moves every hour (on average up, but it can drop)
+    --   term     money locked for N days at a fixed rate, paid out automatically when it ends
+    -- Taking money out of savings / fund within EarlyHours costs EarlyFeePercent.
+    -- Ending a term early: you get your money back minus TermPenaltyPercent, no interest.
+    Invest = {
+        MinAmount = 100,
+        MaxPerCustomer = 500000,  -- money one customer can have invested at once
+        EarlyHours = 24,
+        EarlyFeePercent = 2,
+        SavingsDailyPercent = 1,
+        Fund = { Name = "Liberty Market Fund", StartPrice = 100.0, HourlyDriftPercent = 0.08, HourlySwingPercent = 2.5 },
+        Terms = {
+            { days = 3,  percent = 5 },
+            { days = 7,  percent = 12 },
+            { days = 14, percent = 28 },
+        },
+        TermPenaltyPercent = 5,
+    },
+
+    -- Safe deposit boxes: keypads at the vault lockers (QBConfig.Heist.Lockers). Never touched by heists.
+    SafeDeposit = {
+        RentDays = 30,        -- rent is taken from the bank account every 30 days
+        OpenMinutes = 5,      -- the box screen closes after this long
+        KeypadRange = 1.3,
+        MaxWrongTries = 5,    -- wrong passwords before a 10 minute lockout
+        Sizes = {
+            small  = { label = "Small",  slots = 5,  maxWeight = 10000, rent = 1000 },
+            medium = { label = "Medium", slots = 10, maxWeight = 25000, rent = 2000 },
+            large  = { label = "Large",  slots = 20, maxWeight = 60000, rent = 4000 },
+        },
+    },
 }
 
 -- Characters

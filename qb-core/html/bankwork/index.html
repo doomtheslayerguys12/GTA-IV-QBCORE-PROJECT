@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>QBCore IV - Bank Work</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- ============ Employee terminal ============ -->
+    <div class="screen hidden" id="terminal">
+        <div class="monitor">
+            <div class="top">
+                <span class="logo">&#127963; BANK OF LIBERTY &middot; STAFF TERMINAL</span>
+                <span id="tWho"></span>
+                <button class="ghost" id="tLogout">Log out</button>
+                <button class="ghost" id="tStand">Stand up (Esc)</button>
+            </div>
+
+            <!-- login -->
+            <div class="login" id="tLogin">
+                <div class="big">&#128275;</div>
+                <div>Insert your <b>Company ID</b> to log in</div>
+                <button id="tLoginBtn">Log in with Company ID</button>
+            </div>
+
+            <!-- counter work -->
+            <div class="work hidden" id="tCounter">
+                <div class="col">
+                    <h3>Customer request</h3>
+                    <div id="tReq" class="card">No customer yet. Wait for someone at your window.</div>
+                    <div class="row hidden" id="tDecide">
+                        <button class="ok" id="tApprove">Approve</button>
+                        <button class="bad" id="tDecline">Decline</button>
+                    </div>
+                    <!-- loan: offer terms -->
+                    <div class="hidden" id="tLoan">
+                        <div class="row">
+                            <label>Amount $<input id="loAmount" type="number" min="100"></label>
+                            <label>Interest %<input id="loInterest" type="number"></label>
+                            <label>Days<input id="loDays" type="number"></label>
+                        </div>
+                        <div class="row">
+                            <label>Collateral box
+                                <select id="loBox"><option value="0">No collateral</option></select>
+                            </label>
+                        </div>
+                        <div class="note" id="loHint"></div>
+                        <div class="row">
+                            <button class="ok" id="loOffer">Send offer</button>
+                            <button class="bad" id="loDecline">Decline request</button>
+                        </div>
+                    </div>
+                    <div class="hidden" id="tChat">
+                        <div class="chat" id="tChatLog"></div>
+                        <div class="row">
+                            <input id="tReply" placeholder="Answer the customer..." maxlength="300">
+                            <button id="tSend">Send</button>
+                            <button class="bad" id="tClose">Close ticket</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="col">
+                    <h3>Customer account</h3>
+                    <div id="tAcc" class="card">-</div>
+                </div>
+            </div>
+
+            <!-- back office -->
+            <div class="work hidden" id="tOffice">
+                <div class="tabs">
+                    <button data-tab="transactions" class="active">Transactions</button>
+                    <button data-tab="customers">Customers</button>
+                    <button data-tab="boxes">Safe deposit boxes</button>
+                    <button data-tab="loans">Loans</button>
+                    <button data-tab="investments">Investments</button>
+                </div>
+                <div class="tab" id="tab-transactions">
+                    <div class="row">
+                        <input id="txQuery" placeholder="Citizen ID or name (empty = all)">
+                        <input id="txMin" placeholder="Min amount" type="number" min="0">
+                        <button id="txSearch">Search</button>
+                    </div>
+                    <div class="table" id="txList"></div>
+                </div>
+                <div class="tab hidden" id="tab-customers">
+                    <div class="row">
+                        <input id="cuQuery" placeholder="Citizen ID or name">
+                        <button id="cuSearch">Search</button>
+                    </div>
+                    <div id="cuList"></div>
+                </div>
+                <div class="tab hidden" id="tab-boxes">
+                    <div class="row"><button id="bxRefresh">Refresh</button></div>
+                    <div class="table" id="bxList"></div>
+                </div>
+                <div class="tab hidden" id="tab-loans">
+                    <div class="row"><button id="loRefresh">Refresh</button></div>
+                    <div class="table loans" id="loList"></div>
+                </div>
+                <div class="tab hidden" id="tab-investments">
+                    <div class="row"><button id="ivRefresh">Refresh</button><span id="ivPrice"></span></div>
+                    <div class="table invest" id="ivList"></div>
+                </div>
+            </div>
+            <div class="status" id="tStatus"></div>
+        </div>
+    </div>
+
+    <!-- ============ Customer counter ============ -->
+    <div class="screen hidden" id="counter">
+        <div class="window">
+            <div class="top">
+                <span class="logo">&#127963; BANK OF LIBERTY &middot; COUNTER</span>
+                <button class="ghost" id="cClose">Leave (Esc)</button>
+            </div>
+            <div class="staff" id="cStaff">Nobody is serving at this window.</div>
+            <div class="money"><span>Bank <b id="cBank">$0</b></span><span>Cash <b id="cCash">$0</b></span></div>
+
+            <div id="cForm" class="hidden">
+                <div class="tabs" id="cTabs"></div>
+                <div id="cMoney" class="hidden">
+                    <input id="cAmount" type="number" min="1" placeholder="Amount ($)">
+                    <input id="cTo" class="hidden" placeholder="Citizen ID to send to">
+                    <input id="cNote" class="hidden" placeholder="Note (optional)" maxlength="60">
+                    <button id="cSend">Send request</button>
+                </div>
+                <div id="cAccount" class="hidden">
+                    <div class="note">You don't have a bank account yet. Ask the accountant to open one -
+                        your account number will be your citizen ID and the welcome money is added.</div>
+                    <button id="cAccountSend">Open my bank account</button>
+                </div>
+                <div id="cLoan" class="hidden">
+                    <input id="cLoanAmount" type="number" min="100" placeholder="How much do you want to borrow? ($)">
+                    <select id="cLoanMode">
+                        <option value="installments">Pay back in daily installments (automatic)</option>
+                        <option value="duedate">Pay back everything before the due date</option>
+                    </select>
+                    <input id="cLoanPurpose" maxlength="100" placeholder="What is it for? (optional)">
+                    <button id="cLoanSend">Ask for a loan</button>
+                </div>
+                <div id="cInvest" class="hidden">
+                    <select id="cInvProduct"></select>
+                    <select id="cInvTerm" class="hidden"></select>
+                    <input id="cInvAmount" type="number" min="100" placeholder="Amount to invest ($)">
+                    <div class="note" id="cInvNote"></div>
+                    <button id="cInvSend">Invest</button>
+                </div>
+                <div id="cCashout" class="hidden">
+                    <select id="cCashList"></select>
+                    <div class="note" id="cCashNote"></div>
+                    <button id="cCashSend">Cash out</button>
+                </div>
+                <div id="cHelp" class="hidden">
+                    <textarea id="cText" maxlength="300" placeholder="Describe your problem..."></textarea>
+                    <button id="cHelpSend">Open ticket</button>
+                </div>
+            </div>
+
+            <div id="cWait" class="hidden">
+                <div class="card" id="cWaitText"></div>
+                <div class="row hidden" id="cOffer">
+                    <button class="ok" id="cAccept">Accept offer</button>
+                    <button class="bad" id="cReject">Decline</button>
+                </div>
+                <div class="hidden" id="cChat">
+                    <div class="chat" id="cChatLog"></div>
+                    <div class="row">
+                        <input id="cMsg" placeholder="Write to the employee..." maxlength="300">
+                        <button id="cMsgSend">Send</button>
+                    </div>
+                </div>
+            </div>
+            <div class="status" id="cStatus"></div>
+        </div>
+    </div>
+
+    <!-- ============ Safe deposit keypad ============ -->
+    <div class="screen hidden" id="keypad">
+        <div class="window small">
+            <div class="top">
+                <span class="logo">&#128274; SAFE DEPOSIT</span>
+                <button class="ghost" id="kClose">Close (Esc)</button>
+            </div>
+            <div class="tabs">
+                <button data-ktab="open" class="active">Open my box</button>
+                <button data-ktab="rent">Rent a box</button>
+            </div>
+            <div id="kOpen">
+                <input id="kNumber" type="number" min="1" placeholder="Box number">
+                <input id="kPass" type="password" placeholder="Password" maxlength="16">
+                <button id="kOpenBtn">Open</button>
+            </div>
+            <div id="kRent" class="hidden">
+                <div id="kSizes"></div>
+                <input id="kNewPass" type="password" placeholder="Choose a password (4-16)" maxlength="16">
+                <input id="kNewPass2" type="password" placeholder="Repeat the password" maxlength="16">
+                <button id="kRentBtn">Rent</button>
+                <div class="note" id="kRentNote"></div>
+            </div>
+            <div class="status" id="kStatus"></div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
