@@ -1,0 +1,5 @@
+<meta>
+    <!-- Bank of Liberty: lev4_bank_elec without the old always-open vault door
+         (the scripted steel door in qb-core takes its place). Sent to every player. -->
+    <stream src="lev4_bank_elec.wdr" />
+</meta>
