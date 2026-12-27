@@ -204,8 +204,19 @@ end)
 -- From the server
 ---------------------------------------------------------------------------
 
+-- How many of each item I carry ({ lockpick = 1, ... }) for other client scripts (e.g. the heist hints)
+QBCore.MyItemCounts = {}
+
 Events.Subscribe("qb-core:client:inventoryState", function(json)
     if ui then WebUI.CallEvent(ui, "state", { json }) end
+    local ok, s = pcall(JSON.Decode, json)
+    if ok and type(s) == "table" then
+        local counts = {}
+        for _, it in pairs(type(s.items) == "table" and s.items or {}) do
+            if type(it) == "table" and it.name then counts[it.name] = (counts[it.name] or 0) + (tonumber(it.amount) or 0) end
+        end
+        QBCore.MyItemCounts = counts
+    end
 end, true)
 
 -- the server opened a stash (safe deposit box...) for us: show the inventory without asking for the ground

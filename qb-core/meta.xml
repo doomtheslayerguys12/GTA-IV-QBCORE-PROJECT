@@ -32,9 +32,11 @@
   <script type="client" src="client/inventory.lua" />
   <script type="client" src="client/bank.lua" />
   <script type="client" src="client/admin.lua" />
+  <script type="client" src="client/modellist.lua" />
   <script type="client" src="client/heist.lua" />
   <script type="client" src="client/jobs.lua" />
   <script type="client" src="client/bankwork.lua" />
+  <script type="client" src="client/uniform.lua" />
 
   <!-- WebUI files (every file the page loads must be listed) -->
   <file src="html/login/index.html" />
@@ -67,4 +69,5 @@
   <file src="html/bankwork/index.html" />
   <file src="html/bankwork/style.css" />
   <file src="html/bankwork/script.js" />
+  <file src="html/wardrobe/index.html" />
 </meta>

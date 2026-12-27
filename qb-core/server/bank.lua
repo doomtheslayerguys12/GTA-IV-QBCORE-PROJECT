@@ -376,14 +376,104 @@ Events.Subscribe("qb-core:server:moneySpotCount", function()
     notify(src, ("Placed: %d banks, %d ATMs"):format(banks, atms))
 end, true)
 
+---------------------------------------------------------------------------
+-- Debit cards (ATMs need one + the PIN). A card works for the account it belongs to,
+-- whoever holds it - so a stolen card + PIN empties the owner's account.
+---------------------------------------------------------------------------
+
+local CardCfg = Cfg.Card or { Fee = 0, MaxPinTries = 3 }
+
+local function maskCard(number) return "**** **** **** " .. tostring(number):sub(-4) end
+
+local function cardsCarried(src)
+    local list = {}
+    for _, it in ipairs(QBCore.FindItems(src, "debit_card")) do
+        if type(it.info) == "table" and type(it.info.card) == "string" then
+            list[#list + 1] = { number = it.info.card, masked = maskCard(it.info.card), name = it.info.name or "" }
+        end
+    end
+    return list
+end
+
+-- any account by citizen ID (online or offline)
+local function accountInfo(citizenid)
+    local id, op = onlineByCitizenId(citizenid)
+    if op then return { name = op.character.firstname .. " " .. op.character.lastname, balance = op.bank, src = id } end
+    local row = Database.Select("SELECT firstname, lastname, bank FROM characters WHERE citizenid = ?", { citizenid })[1]
+    if not row then return nil end
+    return { name = row.firstname .. " " .. row.lastname, balance = toInt(row.bank) or 0 }
+end
+
+local function changeAccount(citizenid, delta, kind, desc)
+    local id, op = onlineByCitizenId(citizenid)
+    if op then
+        if op.bank + delta < 0 then return false end
+        setBank(id, op, op.bank + delta, kind, delta, desc)
+        return true
+    end
+    local row = Database.Select("SELECT bank FROM characters WHERE citizenid = ?", { citizenid })[1]
+    local bal = row and toInt(row.bank)
+    if not bal or bal + delta < 0 then return false end
+    Database.Execute("UPDATE characters SET bank = ? WHERE citizenid = ?", { bal + delta, citizenid })
+    logTransaction(citizenid, kind, delta, bal + delta, desc)
+    return true
+end
+
+-- Counter: a new card with the customer's PIN. Older cards of this account stop working.
+function QBCore.IssueCard(src, pin, by)
+    local p = playerBySrc(src)
+    if not p then return false, "Customer not ready" end
+    if not p.account then return false, NO_ACCOUNT end
+    if type(pin) ~= "string" or not pin:match("^%d%d%d%d$") then return false, "The PIN must be 4 digits" end
+    local fee = toInt(CardCfg.Fee) or 0
+    if fee > 0 and p.bank < fee then return false, "The card costs " .. money(fee) end
+
+    local number
+    repeat
+        number = "4" .. tostring(math.random(100, 999))
+        for _ = 1, 3 do number = number .. string.format("%04d", math.random(0, 9999)) end
+    until not Database.Select("SELECT number FROM bank_cards WHERE number = ?", { number })[1]
+
+    local own = p.character.citizenid
+    Database.Execute("UPDATE bank_cards SET status = 'replaced' WHERE citizenid = ? AND status = 'active'", { own })
+    local salt = QBCore.GenerateSalt(8)
+    Database.Insert("INSERT INTO bank_cards (number, citizenid, pin_hash, salt, status, tries, created_at) VALUES (?, ?, ?, ?, 'active', 0, ?)",
+        { number, own, QBCore.HashPassword(pin, salt), salt, os.time() })
+    if fee > 0 then setBank(src, p, p.bank - fee, "payment", -fee, "Debit card fee") end
+
+    -- the old card leaves the customer's pockets (a lost / stolen one is blocked anyway)
+    QBCore.RemoveItemsWhere(src, "debit_card", function(info) return info.citizenid == own end)
+    local ok = QBCore.AddItem(src, "debit_card", 1, {
+        card = number, name = p.character.firstname .. " " .. p.character.lastname, citizenid = own,
+    })
+    QBCore.Log(("Bank: debit card %s issued to %s by %s"):format(maskCard(number), own, tostring(by)))
+    if not ok then return true, "Card issued, but your pockets are full - drop something and ask again" end
+    return true, ("Debit card %s issued. Use it at any ATM with your PIN. Older cards are blocked."):format(maskCard(number))
+end
+
 local function sendBankState(src, p, message, ok)
     local at = p.bankAt
+    -- ATM before the PIN: only the card choice + PIN pad
+    if at and at.kind == "atm" and at.needPin then
+        Events.CallRemote("qb-core:client:bankState", src, { JSON.Encode({
+            kind = "atm", label = at.label, needPin = true, cards = cardsCarried(src), message = message, ok = ok,
+        }) })
+        return
+    end
+    -- whose account: a card at the ATM, otherwise your own
+    local citizenid = at and at.account or p.character.citizenid
+    local name, balance = p.character.firstname .. " " .. p.character.lastname, p.bank
+    if citizenid ~= p.character.citizenid then
+        local info = accountInfo(citizenid)
+        name, balance = info and info.name or "?", info and info.balance or 0
+    end
     Events.CallRemote("qb-core:client:bankState", src, { JSON.Encode({
         kind = at and at.kind or "bank",
         label = at and at.label or "Bank",
-        name = p.character.firstname .. " " .. p.character.lastname,
-        citizenid = p.character.citizenid,
-        balance = p.bank,
+        name = name,
+        citizenid = citizenid,
+        card = at and at.card and maskCard(at.card) or nil,
+        balance = balance,
         cash = QBCore.GetCash(src),
         history = (at and at.kind == "bank") and history(p.character.citizenid, 25) or {},
         message = message,
@@ -395,11 +485,12 @@ Events.Subscribe("qb-core:server:bankOpen", function(kind, index, x, y, z)
     local src = Events.GetSource()
     local p = playerBySrc(src)
     if not p then return end
-    if not p.account then
+    kind = kind == "atm" and "atm" or "bank"
+    -- bank counters need your own account; ATMs need a debit card (checked below)
+    if kind == "bank" and not p.account then
         Events.CallRemote("qb-core:client:bankClose", src, {})
         return notify(src, NO_ACCOUNT)
     end
-    kind = kind == "atm" and "atm" or "bank"
     index = toInt(index)
     setPos(p, x, y, z)
     local spot = index and nearSpot(p, kind, index)
@@ -407,7 +498,46 @@ Events.Subscribe("qb-core:server:bankOpen", function(kind, index, x, y, z)
         Events.CallRemote("qb-core:client:bankClose", src, {})
         return notify(src, "You are not at a " .. (kind == "atm" and "ATM" or "bank"))
     end
-    p.bankAt = { kind = kind, index = index, label = spot.label }
+    if kind == "atm" and #cardsCarried(src) == 0 then
+        Events.CallRemote("qb-core:client:bankClose", src, {})
+        return notify(src, "You need a debit card - a cashier at the Bank of Liberty can give you one")
+    end
+    p.bankAt = { kind = kind, index = index, label = spot.label, needPin = kind == "atm" }
+    sendBankState(src, p)
+end, true)
+
+-- ATM: card + PIN
+Events.Subscribe("qb-core:server:bankPin", function(card, pin, x, y, z)
+    local src = Events.GetSource()
+    local p = playerBySrc(src)
+    if not p or not p.bankAt or p.bankAt.kind ~= "atm" or not p.bankAt.needPin then return end
+    setPos(p, x, y, z)
+    if not nearSpot(p, "atm", p.bankAt.index) then
+        p.bankAt = nil
+        Events.CallRemote("qb-core:client:bankClose", src, {})
+        return notify(src, "You walked away from the ATM")
+    end
+    local carried = false
+    for _, c in ipairs(cardsCarried(src)) do if c.number == card then carried = true end end
+    if not carried then return sendBankState(src, p, "Insert a card", false) end
+
+    local row = Database.Select("SELECT * FROM bank_cards WHERE number = ?", { card })[1]
+    if not row or row.status ~= "active" then
+        return sendBankState(src, p, row and row.status == "replaced" and "This card was replaced - it no longer works"
+            or "This card is blocked - ask a cashier for a new one", false)
+    end
+    if type(pin) ~= "string" or QBCore.HashPassword(pin, row.salt) ~= row.pin_hash then
+        local tries = (toInt(row.tries) or 0) + 1
+        local blocked = tries >= (CardCfg.MaxPinTries or 3)
+        Database.Execute("UPDATE bank_cards SET tries = ?, status = ? WHERE number = ?",
+            { tries, blocked and "blocked" or "active", card })
+        return sendBankState(src, p, blocked and "Wrong PIN - the card is now BLOCKED"
+            or ("Wrong PIN (%d tries left)"):format((CardCfg.MaxPinTries or 3) - tries), false)
+    end
+    Database.Execute("UPDATE bank_cards SET tries = 0 WHERE number = ?", { card })
+    p.bankAt.needPin = false
+    p.bankAt.account = row.citizenid
+    p.bankAt.card = card
     sendBankState(src, p)
 end, true)
 
@@ -429,6 +559,38 @@ Events.Subscribe("qb-core:server:bankAction", function(action, amount, to, note,
     end
 
     local ok, msg
+    local at = p.bankAt
+    if at.kind == "atm" and at.needPin then return sendBankState(src, p, "Enter your PIN first", false) end
+
+    if at.kind == "atm" and at.account and at.account ~= p.character.citizenid then
+        -- someone else's card (given or stolen): money moves on the card owner's account
+        local err
+        amount, err = checkAmount(amount, Cfg.SelfServiceLimit)
+        if not amount then
+            ok, msg = false, err
+        elseif action == "withdraw" then
+            local cardText = "ATM withdrawal (card " .. maskCard(at.card) .. ")"
+            if not changeAccount(at.account, -amount, "withdraw", cardText) then
+                ok, msg = false, "Not enough money on this account"
+            elseif not QBCore.AddCash(src, amount) then
+                changeAccount(at.account, amount, "deposit", "ATM withdrawal cancelled")
+                ok, msg = false, "You can't carry the cash"
+            else
+                ok, msg = true, "Withdrew " .. money(amount)
+            end
+        elseif action == "deposit" then
+            if not QBCore.RemoveCash(src, amount) then
+                ok, msg = false, "You don't have that much cash"
+            else
+                changeAccount(at.account, amount, "deposit", "ATM cash deposit (card " .. maskCard(at.card) .. ")")
+                ok, msg = true, "Deposited " .. money(amount)
+            end
+        else
+            ok, msg = false, "Not available here"
+        end
+        return sendBankState(src, p, msg, ok)
+    end
+
     if action == "deposit" then
         ok, msg = deposit(src, p, amount, Cfg.SelfServiceLimit)
     elseif action == "withdraw" then

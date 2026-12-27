@@ -270,7 +270,9 @@ const VIEWS = {
     call() {
         const c = S.call;
         if (!c) return header("Phone") + `<div class="empty">No active call</div>`;
-        const name = contactName(c.number);
+        // saved contact name first, otherwise the caller's own name (caller ID), otherwise the number
+        const saved = contactName(c.number);
+        const name = saved !== c.number ? saved : (c.name || c.number);
         let status = "Calling...";
         if (c.state === "ringing") status = "Incoming call";
         if (c.state === "active") {
@@ -280,6 +282,7 @@ const VIEWS = {
         return `<div class="callscreen">
             <div class="call-avatar">${esc(initials(name))}</div>
             <div class="call-name">${esc(name)}</div>
+            ${name !== c.number ? `<div class="call-status">${esc(c.number)}</div>` : ""}
             <div class="call-status" id="callStatus">${status}</div>
             <div class="call-actions">
                 ${c.state === "ringing" ? `<button class="round green" data-action="answerCall">📞</button>` : ""}
@@ -915,9 +918,13 @@ function onPush(kind, data) {
             if (S.view === "home") render();
             break;
         case "incomingCall":
-            S.call = { state: "ringing", number: data.number };
+            S.call = { state: "ringing", number: data.number, name: data.name };
+            // the phone opens by itself (client/phone.lua); the banner is only for when it can't
             if (S.isOpen) go("call");
-            else showBanner(`📞 ${contactName(data.number)}`, "Incoming call - press ↑ to answer", true);
+            else {
+                const saved = contactName(data.number);
+                showBanner(`📞 ${saved !== data.number ? saved : (data.name || data.number)}`, "Incoming call - press ↑ to answer", true);
+            }
             break;
         case "callStarted":
             if (!S.call) S.call = { number: data.number };
@@ -1031,3 +1038,16 @@ function mockApi(action) {
         default: return {};
     }
 }
+
+// Push-to-talk (N) while the phone is open: hold to let the people next to you hear you
+// (also during a call - otherwise only the caller hears you). Not while typing.
+let pttDown = false;
+const pttSend = (held) => { if (inGame) Events.Call("qb-core:phone:ptt", [held]); };
+document.addEventListener("keydown", (e) => {
+    const typing = e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA";
+    if (S.isOpen && !pttDown && (e.key === "n" || e.key === "N") && !typing) { pttDown = true; pttSend(true); }
+});
+document.addEventListener("keyup", (e) => {
+    if (pttDown && (e.key === "n" || e.key === "N")) { pttDown = false; pttSend(false); }
+});
+window.addEventListener("blur", () => { if (pttDown) { pttDown = false; pttSend(false); } });

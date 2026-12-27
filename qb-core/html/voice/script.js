@@ -256,6 +256,8 @@ function renderHud() {
     mic.classList.toggle("on", !!talking);
     $("micText").textContent = micError ? micError
         : muted ? `Muted (M) - ${rangeName}`
+        : callPartner !== null && privateCall ? "In call (private) - hold N so people nearby hear you"
+        : callPartner !== null ? `In call + nearby ${Math.round(rangeDist)}m`
         : pushToTalk && !transmitting ? `Hold N to talk - ${rangeName} ${Math.round(rangeDist)}m`
         : `${rangeName} ${Math.round(rangeDist)}m (F11)`;
 

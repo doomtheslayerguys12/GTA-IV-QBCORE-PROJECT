@@ -109,6 +109,10 @@ function showTooltip(cell, x, y) {
         html += `<div class="t-row">Role: ${esc(info.role || "")}</div>`;
         html += `<div class="t-row">Staff ID: ${esc(info.citizenid || "")}</div>`;
     }
+    if (it.name === "debit_card" && info.card) {
+        html += `<div class="t-row">Card: **** **** **** ${esc(String(info.card).slice(-4))}</div>`;
+        html += `<div class="t-row">Holder: ${esc(info.name || "")}</div>`;
+    }
     if (it.name === "loan_document" && info.loan) {
         html += `<div class="t-row">Loan #${esc(info.loan)} &middot; ${esc(info.name || "")}</div>`;
         html += `<div class="t-row">Borrowed: $${esc(info.amount)} &middot; To repay: $${esc(info.total)}</div>`;

@@ -29,6 +29,20 @@
         <div class="foot">ENTER to submit &middot; ESC to stop</div>
     </div>
 
+    <!-- Passcode keypad (employees, vault door 1) -->
+    <div class="panel keypad hidden" id="keypad">
+        <div class="title" id="kpTitle">VAULT DOOR</div>
+        <div class="hint">Enter the passcode</div>
+        <div class="kpDisplay" id="kpDisplay"></div>
+        <div class="kpGrid" id="kpGrid">
+            <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+            <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+            <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+            <button data-k="clear" class="kpClear">C</button><button data-k="0">0</button><button data-k="ok" class="kpOk">OK</button>
+        </div>
+        <div class="foot">Type the digits or click &middot; ENTER to open &middot; ESC to cancel</div>
+    </div>
+
     <!-- Progress bar (thermite burning, emptying a locker); no mouse needed -->
     <div class="progress hidden" id="progress">
         <div class="label" id="progressLabel"></div>

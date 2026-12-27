@@ -162,3 +162,5 @@ select option:checked, select option:hover {
 }
 .chip:hover { border-color: #5aa9ff; }
 .chip.active { background: #1f618d; border-color: #5aa9ff; color: #ffffff; }
+
+#cCard { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }

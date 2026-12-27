@@ -66,6 +66,7 @@ local function servicesFor(role, customer)
     if (role == "cashier" or role == "boss") and has then
         for _, k in ipairs({ "deposit", "withdraw", "transfer" }) do list[#list + 1] = k end
     end
+    if has and (role == "cashier" or role == "accountant" or role == "boss") then list[#list + 1] = "card" end
     if role == "accountant" or role == "boss" then
         if not has then
             list[#list + 1] = "account"
@@ -172,7 +173,8 @@ local function leaveSeat(src)
     for c, at in pairs(customerAt) do
         if at == seat then sendCounter(c) end
     end
-    if QBCore.SetDuty then QBCore.SetDuty(src, false) end
+    -- standing up does NOT end the shift (uniform stays on, e.g. to escort a customer);
+    -- "Log out" on the computer or /duty ends it
 end
 
 Events.Subscribe("qb-core:server:bwSit", function(seat, x, y, z)
@@ -269,6 +271,10 @@ Events.Subscribe("qb-core:server:bwCounterRequest", function(json)
         r.messages[1] = { from = "customer", text = text }
     elseif d.kind == "account" then
         -- nothing to fill in
+    elseif d.kind == "card" then
+        -- the PIN stays on the server: the employee never sees it
+        r.pin = type(d.pin) == "string" and d.pin or ""
+        if not r.pin:match("^%d%d%d%d$") then return sendCounter(src, "Choose a 4-digit PIN", false) end
     elseif d.kind == "invest" then
         r.product = (d.product == "fund" or d.product == "term") and d.product or "savings"
         r.days = toInt(d.days)
@@ -443,6 +449,7 @@ Events.Subscribe("qb-core:server:bwTerminal", function(action, json)
         elseif r.kind == "withdraw" then ok, msg = Bank.withdraw(r.customer, r.amount)
         elseif r.kind == "transfer" then ok, msg = Bank.transfer(r.customer, r.to, r.amount, r.note)
         elseif r.kind == "account" then ok, msg = QBCore.OpenAccount(r.customer, QBCore.Players[src].username)
+        elseif r.kind == "card" then ok, msg = QBCore.IssueCard(r.customer, r.pin, QBCore.Players[src].username)
         elseif r.kind == "repay" then ok, msg = QBCore.Loans.Repay(r.customer, r.amount)
         elseif r.kind == "invest" then ok, msg = QBCore.Invest.Buy(r.customer, r.product, r.amount, r.days)
         elseif r.kind == "cashout" then ok, msg = QBCore.Invest.Sell(r.customer, r.investment)
@@ -652,4 +659,58 @@ Events.Subscribe("qb-core:server:bwBoxOpen", function(index, number, pass, x, y,
         onChange = function() saveBox(b) end,
     })
     QBCore.Log(("Safe deposit: %s opened box #%d"):format(fullName(p), b.id))
+end, true)
+
+---------------------------------------------------------------------------
+-- Seat positions: admins move the seated body into place in game (/sitadjust, arrow keys, Enter);
+-- saved per seat in server_settings and sent to everyone
+---------------------------------------------------------------------------
+
+local sitOffsets = {}  -- [seat] = { back, side, up, cback, cside, chead } (body, then chair relative to it)
+
+for seat in ipairs(Cfg.Seats) do
+    local row = Database.Select("SELECT value FROM server_settings WHERE key = ?", { "sit_offset_" .. seat })[1]
+    if row then
+        local n = {}
+        for v in tostring(row.value):gmatch("[^,]+") do n[#n + 1] = tonumber(v) end
+        if n[1] and n[2] and n[3] then
+            sitOffsets[seat] = { back = n[1], side = n[2], up = n[3], cback = n[4], cside = n[5], chead = n[6] }
+        end
+    end
+end
+
+local function sitOffsetsJson()
+    local list = {}
+    for seat, o in pairs(sitOffsets) do list[tostring(seat)] = o end
+    return JSON.Encode(list)
+end
+
+Events.Subscribe("qb-core:server:playerSpawned", function(src)
+    if Player.IsConnected(src) then Events.CallRemote("qb-core:client:bwSitOffsets", src, { sitOffsetsJson() }) end
+end)
+
+Events.Subscribe("qb-core:server:bwSitOffsetSave", function(seat, back, side, up, cback, cside, chead)
+    local src = Events.GetSource()
+    local p = QBCore.Players[src]
+    if not p or not QBCore.IsAdmin(src) then return end
+    seat = toInt(seat)
+    back, side, up = tonumber(back), tonumber(side), tonumber(up)
+    cback, cside, chead = tonumber(cback) or 0, tonumber(cside) or 0, tonumber(chead) or 0
+    if not seat or not Cfg.Seats[seat] or not back or not side or not up then return end
+    -- keep it sane: within 1.5 m of the seat spot
+    local function clamp(v) return math.max(-1.5, math.min(1.5, v)) end
+    back, side, up, cback, cside = clamp(back), clamp(side), clamp(up), clamp(cback), clamp(cside)
+    chead = chead % 360
+    sitOffsets[seat] = { back = back, side = side, up = up, cback = cback, cside = cside, chead = chead }
+    Database.Execute([[
+        INSERT OR REPLACE INTO server_settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+    ]], { "sit_offset_" .. seat, ("%.3f,%.3f,%.3f,%.3f,%.3f,%.1f"):format(back, side, up, cback, cside, chead),
+          p.username, os.time() })
+    local json = sitOffsetsJson()
+    for id, pl in pairs(QBCore.Players) do
+        if pl.spawned and Player.IsConnected(id) then Events.CallRemote("qb-core:client:bwSitOffsets", id, { json }) end
+    end
+    notify(src, ("Seat %d position saved"):format(seat))
+    QBCore.Log(("BankWork: %s set seat %d: body %.2f/%.2f/%.2f chair %.2f/%.2f/%.0f"):format(
+        p.username, seat, back, side, up, cback, cside, chead))
 end, true)

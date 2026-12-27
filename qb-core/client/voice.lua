@@ -14,6 +14,20 @@ local pttHeld = false
 local PhoneCfg = QBCore.Config.Phone or {}
 local lastCallPartner = nil
 local updateMic -- defined further down (used by update())
+local pttFromPage = false -- push-to-talk held inside a focused menu (phone, bank screens)
+local lastCallState = nil
+
+-- During a private call only the caller hears you. Holding push-to-talk (N) lets the
+-- nearby players hear you too, until you let go.
+local function sendCallState()
+    if not hud then return end
+    local partner = QBCore.VoiceCallPartner
+    local private = PhoneCfg.PrivateCalls == true and not (pttHeld or pttFromPage)
+    local key = tostring(partner) .. "/" .. tostring(private)
+    if key == lastCallState then return end
+    lastCallState = key
+    WebUI.CallEvent(hud, "callPartner", { partner or -1, private })
+end
 
 local function rangeDistance(index)
     local r = Cfg.Ranges[index] or Cfg.Ranges[Cfg.DefaultRange]
@@ -54,7 +68,7 @@ local function update()
     if partner ~= lastCallPartner then
         lastCallPartner = partner
         -- private call: the page sends our mic only to the partner while the call lasts
-        WebUI.CallEvent(hud, "callPartner", { partner or -1, PhoneCfg.PrivateCalls == true })
+        -- (updateMic sends the call state in the safe order)
         updateMic()
     end
     if partner then
@@ -81,13 +95,39 @@ local function setRange(index)
     end
 end
 
+-- Other scripts can open the mic (e.g. talking at the bank counter) or press push-to-talk for us
+-- while their menu has the keyboard (the game doesn't see N then).
+local openMicReasons = {}   -- [reason] = true
+
 -- Tell the page whether the mic should send audio right now
 function updateMic()
     if not hud then return end
     local inCall = QBCore.VoiceCallPartner ~= nil
     local transmitting = not muted
-        and (not Cfg.PushToTalk or pttHeld or (inCall and PhoneCfg.OpenMicDuringCalls == true))
+        and (not Cfg.PushToTalk or pttHeld or pttFromPage or next(openMicReasons) ~= nil
+             or (inCall and PhoneCfg.OpenMicDuringCalls == true))
+    -- Order matters so no word slips out to nearby players:
+    --   going private (call starts, N released): cut nearby players off first, then open the mic
+    --   going public (call ends): close the mic first, then reconnect nearby players
+    local private = inCall and PhoneCfg.PrivateCalls == true and not (pttHeld or pttFromPage)
+    if private then sendCallState() end
     WebUI.CallEvent(hud, "micState", { muted, Cfg.PushToTalk == true, transmitting })
+    if not private then sendCallState() end
+end
+
+-- QBCore.SetOpenMic("bank", true): talk without holding N until called again with false
+function QBCore.SetOpenMic(reason, on)
+    openMicReasons[reason] = on and true or nil
+    updateMic()
+end
+
+-- a focused menu saw N go down / up
+function QBCore.SetPushToTalkHeld(held)
+    held = held == true
+    if held ~= pttFromPage then
+        pttFromPage = held
+        updateMic()
+    end
 end
 
 local function setMuted(value)
@@ -123,6 +163,10 @@ local function keyLoop()
                 end
             elseif pttHeld then
                 pttHeld = false -- opened chat/menu while holding push-to-talk
+                updateMic()
+            end
+            if pttFromPage and WebUI.GetFocus() == -1 then
+                pttFromPage = false -- the menu closed while N was held there
                 updateMic()
             end
             Thread.Pause(0)

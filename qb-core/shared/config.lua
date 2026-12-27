@@ -128,8 +128,22 @@ QBConfig.Money = {
     StartBank = 5000,
     MaxTransaction = 1000000, -- biggest single deposit / withdraw / transfer
     SelfServiceLimit = 5000,  -- most per transaction at bank doors, ATMs and the phone; more needs a cashier
+    -- Debit cards: issued by a cashier / accountant at the counter (the customer picks a 4-digit PIN).
+    -- ATMs need a card + PIN. A new card blocks the old one (lost / stolen). Wrong PIN MaxPinTries times = blocked.
+    Card = { Fee = 0, MaxPinTries = 3 },
     UseKey = 18,             -- E: use a bank / ATM when standing at it
     UseRange = 1.5,          -- metres from the spot
+
+    -- The game has one bank interior (the Bank of Liberty, Algonquin). Every other bank door leads into it:
+    -- E at the door -> inside the Bank of Liberty; walking out its front door -> back at the door you used.
+    -- Bank spots closer than KeepScreenWithin metres to the interior keep the old bank screen.
+    BankInterior = {
+        enabled = true,
+        entry = { x = -21.50, y = -466.00, z = 15.41, heading = 270.0 },  -- just inside, facing the counters
+        -- walking out the front doors: past this line (x smaller than exitX) between minY and maxY
+        exit = { exitX = -29.2, minY = -472.0, maxY = -461.0, minZ = 12.0, maxZ = 19.0 },
+        KeepScreenWithin = 80.0,
+    },
 
     -- Map icons (GTA IV blip sprite / colour numbers; sprite nil = default icon)
     BankBlip = { sprite = nil, colour = 2, scale = 0.9 },
@@ -190,7 +204,23 @@ QBConfig.Heist = {
     ResetMinutes = 60,      -- after the alarm, the bank locks up and refills this long after
     UseKey = 18,            -- E
     UseRange = 1.5,
-    ThermiteSeconds = 20,   -- burn time on vault door 2
+    -- C4 on vault door 2: planted -> countdown -> explosion (hurts anyone close) -> the door is blown open
+    C4 = {
+        Seconds = 15,               -- fuse
+        Prop = "EC_BOMB",           -- the game's bomb prop, placed at the foot of the door while it ticks
+        ExplosionType = 0,          -- 0 = grenade-sized blast
+        ExplosionSize = 1.0,
+    },
+    -- Passcode doors (vault doors 1 and 2): the bank boss sets the codes with /vaultcode <digits> (door 1)
+    -- and /vaultcode2 <digits> (door 2); employees type them on the keypad at the door.
+    Keypad = {
+        MinLength = 4, MaxLength = 8,
+        OpenSeconds = 60,      -- the door closes by itself after this (an employee can close it sooner with E)
+        ExitSeconds = 15,      -- someone inside presses E to get out: open this long
+        MaxTries = 3,          -- wrong codes in a row before a lockout
+        LockoutSeconds = 60,
+        SetterRoles = { boss = true }, -- bank roles allowed to change the code
+    },
 
     -- No NPCs inside the bank (box around the lobby, back office, stairs and vault; players are not affected)
     NoNpcArea = {
@@ -204,24 +234,63 @@ QBConfig.Heist = {
     -- Game models from the GTAMods wiki. Positions: stand at the front door and type /bankdoor (admin).
     FrontDoor = {
         Models = { "cj_bank_door_L", "cj_bank_door_R" },
-        Positions = {}, -- { x = ..., y = ..., z = ... }  (one per door)
+        Positions = { -- found with /bankdoor (door model found at each)
+            { x = -28.23, y = -464.22, z = 15.41 }, -- entrance 1
+            { x = -28.12, y = -469.13, z = 15.41 }, -- entrance 2
+            { x = -23.77, y = -466.70, z = 15.41 }, -- inner doors
+        },
     },
 
     -- Locked points, in order. x/y/z/heading = where you stood facing through the door.
     --   use      metres along the heading where you stand to use the tool (negative = before the spot)
     --   barrier  metres along the heading where the invisible wall is while locked
     --   width    how wide that wall is
-    --   tool     item needed (used up); game = minigame ("lockpick", "hack") or "thermite" (timer)
+    --   tool     item needed (used up); game = minigame ("lockpick", "hack") or "c4" (planted, fuse, blast)
     Doors = {
         { label = "Back office door", x = -6.69, y = -474.00, z = 15.41, heading = 283.3,
           use = 0.0, barrier = 1.5, width = 3.0, tool = "lockpick", game = "lockpick",
-          staffJob = "bank" }, -- bank staff with a Company ID walk through
+          staffJob = "bank",
+          -- Employees with a Company ID press E: the door opens for badgeSeconds (customers can follow).
+          badge = true, badgeSeconds = 8,
+          -- The doorway is empty in the map, so the game's office door is placed in it.
+          -- fixedFrame = middle of the doorway (where you stood), frameHeading = facing into the office;
+          -- line it up in game with /vaultdoor adjust (admin), Enter saves.
+          swing = { model = "BM_lawyerDoor", fixedFrame = { x = -6.59, y = -473.84, z = 15.41 },
+                    -- hinge/turn placed in game with /vaultdoor adjust (2026-12-27); a newer save on the server wins
+                    frameHeading = 305.8, hinge = { x = -0.58, y = 0.55, z = 0.25 }, turn = 323.2,
+                    openAngle = 90.0, seconds = 1.2 } },
         { label = "Vault door 1",     x = 1.75,  y = -464.66, z = 15.41, heading = 287.7,
           use = -0.5, barrier = 0.5, width = 3.0, tool = "hack_laptop", game = "hack",
-          staffJob = "bank" }, -- staff (and customers they escort) walk through to the safe deposit boxes
+          staffJob = "bank", -- staff (and customers they escort) walk through to the safe deposit boxes
+          passcode = "vault_passcode", -- employees open it with the vault passcode (/vaultcode, see Keypad)
+          -- A steel vault door is placed in the (doorless) vault frame and swings: shut while locked,
+          -- opens after the hack or the employee passcode, shuts again after Keypad.OpenSeconds / on reset.
+          -- Numbers come from the game's own bank layout (interiors/generic/public_2.ide):
+          --   frameGuess   rough spot of the frame; the script finds the exact spot in game
+          --   frameHeading which way the frame faces
+          --   hinge        where the door's hinge sits, in the frame's own axes (x along, y through, z up)
+          --   openAngle    how far it swings open (negative = out into the lobby)
+          swing = { model = "CJ_VAULT_DOOR", frame = "CJ_VAULT_SURROUND",
+                    frameGuess = { x = 1.73, y = -464.63, z = 15.96 }, frameHeading = 270.0,
+                    hinge = { x = -0.85, y = -0.16, z = -0.25 }, turn = 0.0,
+                    openAngle = -90.0, seconds = 4.0,
+                    hideFrame = false,       -- true = hide the map's vault frame (the old open door was removed
+                                             -- from lev4_bank_elec with OpenIV instead, so the frame stays)
+                    frameCollision = true }, -- keep its solid walls so nobody slips past the edges of our door
+        },
         { label = "Vault door 2",     x = -15.37, y = -473.82, z = 8.91, heading = 102.6,
-          use = -1.0, barrier = 0.3, width = 3.0, tool = "thermite", game = "thermite",
-          staffJob = "bank" },
+          use = -1.0, barrier = 0.3, width = 3.0, tool = "c4", game = "c4",
+          staffJob = "bank",
+          passcode = "vault2_passcode", -- its own code (/vaultcode2)
+          -- Same steel door as vault door 1. The map has the game's blown-open door here: it's hidden,
+          -- and after the C4 goes off our door is swapped for that damaged model, which swings open.
+          swing = { model = "CJ_VAULT_DOOR", frame = "CJ_VAULT_SURROUND",
+                    frameGuess = { x = -15.33, y = -473.89, z = 9.46 }, frameHeading = 90.0,
+                    hinge = { x = -0.85, y = -0.16, z = -0.25 }, turn = 0.0,
+                    openAngle = -90.0, seconds = 4.0,
+                    hideFrame = false, frameCollision = true,
+                    mapDoor = "CJ_VAULT_DOOR_DAM",   -- the map's blown door here: kept hidden
+                    blownModel = "CJ_VAULT_DOOR_DAM", blownAngle = -110.0, blownSeconds = 1.2 } },
     },
 
     -- The 6 lockers in the basement vault (heading = facing the locker)
@@ -249,10 +318,37 @@ QBConfig.Heist = {
 QBConfig.Jobs = {
     PayMinutes = 10,
     OfferSeconds = 60,  -- how long a job offer stays open (/acceptjob)
+
+    -- Work uniforms: the boss designs them with /uniform (once per gender). Staff wear them on duty
+    -- and get their own clothes back off duty. Only these clothing slots change (face / hair stay):
+    UniformSlots = {
+        { id = 1, label = "Shirt / top" },
+        { id = 6, label = "Jacket" },
+        { id = 2, label = "Trousers / skirt" },
+        { id = 5, label = "Shoes" },
+        { id = 4, label = "Hands / gloves" },
+        { id = 3, label = "Accessory" },
+        { id = 8, label = "Accessory 2" },
+    },
     List = {
         bank = {
             label = "Bank of Liberty",
             area = { min = { x = -30.0, y = -486.0, z = 5.0 }, max = { x = 8.0, y = -458.0, z = 21.0 } },
+            -- Default uniform (used until the boss saves another one with /uniform).
+            -- id = clothing slot, drawable = style, texture = colour (both counted from 0:
+            -- the wardrobe screen shows them +1, so "6 / 6" there = drawable 5 here)
+            uniform = {
+                male = {
+                    { id = 1, drawable = 5, texture = 2 }, -- shirt / top: suit shirt + tie
+                    { id = 6, drawable = 0, texture = 0 }, -- jacket
+                    { id = 2, drawable = 4, texture = 2 }, -- trousers: suit trousers
+                    { id = 5, drawable = 0, texture = 0 }, -- shoes
+                    { id = 4, drawable = 0, texture = 0 }, -- hands
+                    { id = 3, drawable = 0, texture = 0 }, -- accessory
+                    { id = 8, drawable = 0, texture = 0 }, -- accessory 2
+                },
+                female = nil, -- not designed yet: a female boss / admin can save it with /uniform
+            },
             roles = {
                 boss       = { label = "Bank Manager",    pay = 250 },
                 cashier    = { label = "Cashier",         pay = 150 },
@@ -270,18 +366,46 @@ QBConfig.BankWork = {
     Job = "bank",
     UseKey = 18,          -- E
     SeatRange = 1.2,
+    -- Where the seated body goes, from the seat spot: back = metres behind (onto the chair), up = height.
+    -- This is the default; each seat can be placed in game with /sitadjust (admin, arrow keys, Enter saves).
+    SitOffset = { back = 0.55, up = 0.0 },
+    -- Hide the game's chair at each workstation (and its collision). Always done while Chair (below) is on,
+    -- so there are never two chairs; this switch only matters with Chair off (empty desks).
+    HideChairs = { enabled = false, models = { "GB_OFFICEch01" } },
+    -- Our own chair, placed under the seated body so chair and sitting animation line up.
+    -- back/side = metres from the body, heading = turn compared to the seat. Per seat in game: /sitadjust, Tab.
+    Chair = { enabled = true, model = "GB_OFFICEch01", back = 0.05, side = 0.0, heading = 0.0 },
+    -- Game animations used at the desks (seen in OpenIV under anim/)
+    SitAnims = {
+        transitionDict = "amb_sit_chair_f",     -- sit_down_front when sitting, get_up_front when standing
+        idleDict = "amb@cafe_empty_idl",        -- the seated loop
+        idleAnim = "sit_a",                     -- or "sit_b"
+        sitDown = true,                         -- false = skip the sit-down move, go straight to the loop
+    },
     CustomerRange = 1.3,
     RequestSeconds = 120, -- a customer's request waits this long for the employee
+    OpenMicAtCounter = true, -- mic is open (no need to hold N) while using the counter / work computer
     Seats = {
-        { kind = "counter", x = -5.90,  y = -469.56, z = 15.91, heading = 118.3, customer = { x = -7.56,  y = -470.41, z = 15.41 } },
-        { kind = "counter", x = -7.51,  y = -467.40, z = 15.91, heading = 143.0, customer = { x = -9.07,  y = -468.13, z = 15.41 } },
-        { kind = "counter", x = -8.92,  y = -465.22, z = 15.91, heading = 138.5, customer = { x = -10.45, y = -466.05, z = 15.41 } },
-        { kind = "counter", x = -10.40, y = -463.22, z = 15.91, heading = 130.6, customer = { x = -11.77, y = -464.05, z = 15.41 } },
-        { kind = "counter", x = -11.66, y = -460.88, z = 15.91, heading = 126.7, customer = { x = -13.41, y = -461.57, z = 15.41 } },
-        { kind = "office",  x = -3.84,  y = -466.29, z = 15.91, heading = 76.4 },
-        { kind = "office",  x = -5.71,  y = -463.84, z = 15.91, heading = 238.0 },
-        { kind = "office",  x = -8.85,  y = -459.55, z = 15.91, heading = 253.8 },
-        { kind = "office",  x = -6.79,  y = -462.24, z = 15.91, heading = 53.3 },
+        -- sit = body + chair placement, set in game with /sitadjust (2026-12-27). A newer one saved in game
+        -- (server_settings) wins over these.
+        { kind = "counter", x = -5.90,  y = -469.56, z = 15.91, heading = 118.3, customer = { x = -7.56,  y = -470.41, z = 15.41 },
+          sit = { back = -0.46, side = 0.00, up = -0.36, cback = -0.07, cside = 0.00, chead = 181 } },
+        { kind = "counter", x = -7.51,  y = -467.40, z = 15.91, heading = 143.0, customer = { x = -9.07,  y = -468.13, z = 15.41 },
+          sit = { back = -0.23, side = 0.11, up = -0.40, cback = -0.04, cside = -0.01, chead = 163 } },
+        { kind = "counter", x = -8.92,  y = -465.22, z = 15.91, heading = 138.5, customer = { x = -10.45, y = -466.05, z = 15.41 },
+          sit = { back = -0.31, side = 0.00, up = -0.41, cback = -0.02, cside = 0.00, chead = 168 } },
+        { kind = "counter", x = -10.40, y = -463.22, z = 15.91, heading = 130.6, customer = { x = -11.77, y = -464.05, z = 15.41 },
+          sit = { back = -0.04, side = 0.00, up = -0.34, cback = -0.02, cside = 0.02, chead = 194 } },
+        { kind = "counter", x = -11.66, y = -460.88, z = 15.91, heading = 126.7, customer = { x = -13.41, y = -461.57, z = 15.41 },
+          sit = { back = -0.19, side = 0.00, up = -0.36, cback = -0.04, cside = 0.00, chead = 186 } },
+        { kind = "office",  x = -3.84,  y = -466.29, z = 15.91, heading = 76.4,
+          sit = { back = 0.27, side = 0.00, up = -0.40, cback = -0.02, cside = 0.00, chead = 185 } },
+        { kind = "office",  x = -5.71,  y = -463.84, z = 15.91, heading = 238.0,
+          sit = { back = -0.25, side = 0.00, up = -0.73, cback = 0.02, cside = 0.00, chead = 181 } },
+        { kind = "office",  x = -8.85,  y = -459.55, z = 15.91, heading = 253.8,
+          sit = { back = -0.46, side = -0.01, up = -0.42, cback = 0.05, cside = 0.04, chead = 173 } },
+        { kind = "office",  x = -6.79,  y = -462.24, z = 15.91, heading = 53.3,
+          sit = { back = 0.01, side = 0.14, up = -0.36, cback = -0.07, cside = 0.00, chead = 176 } },
     },
 
     -- Loans: the accountant offers terms within these limits, the customer accepts and picks how to repay:

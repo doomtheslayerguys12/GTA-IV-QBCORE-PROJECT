@@ -175,6 +175,8 @@ local function setJob(citizenid, job, role, by)
     employed[citizenid] = job
     local src, p = onlineByCitizenId(citizenid)
     if p then
+        -- was working: own clothes back (the uniform belonged to the old job)
+        if p.onDuty and QBCore.SendUniform then QBCore.SendUniform(src, false) end
         p.job = job and { name = job, role = role } or nil
         p.onDuty = false
         p.dutyMinutes = 0
@@ -213,16 +215,50 @@ function QBCore.GetJob(src)
     return p and p.job and p.job.name, p and p.job and p.job.role
 end
 
+---------------------------------------------------------------------------
+-- Uniforms: worn on duty, own clothes back off duty
+---------------------------------------------------------------------------
+
+local function genderOf(p)
+    return p.character and p.character.gender == "female" and "female" or "male"
+end
+
+-- on = put the uniform on (if the job has one for this gender), off = own clothes back
+local function sendUniform(src, on)
+    local p = QBCore.Players[src]
+    if not p or not p.character or not Player.IsConnected(src) then return end
+    if on and p.job then
+        local row = Database.Select("SELECT components FROM job_uniforms WHERE job = ? AND gender = ?",
+            { p.job.name, genderOf(p) })[1]
+        -- a saved (/uniform) design first, otherwise the default from the config
+        local default = Cfg.List[p.job.name] and Cfg.List[p.job.name].uniform
+            and Cfg.List[p.job.name].uniform[genderOf(p)]
+        if row then
+            Events.CallRemote("qb-core:client:uniform", src, { row.components })
+        elseif default then
+            Events.CallRemote("qb-core:client:uniform", src, { JSON.Encode(default) })
+        else
+            notify(src, ("No %s uniform yet - the boss must design it first with /uniform"):format(genderOf(p)))
+        end
+    else
+        Events.CallRemote("qb-core:client:uniform", src, { "" })
+    end
+end
+
+QBCore.SendUniform = sendUniform
+
 -- Logging in at a work computer puts you on duty (server/bankwork.lua)
 function QBCore.SetDuty(src, on)
     local p = QBCore.Players[src]
     if not p or not p.job then return end
+    local was = p.onDuty == true
     if on and not p.onDuty then
         p.dutyMinutes = 0
         p.dutyInside = true
         p.dutyPingAt = os.time()
     end
     p.onDuty = on == true
+    if p.onDuty ~= was then sendUniform(src, p.onDuty) end
     sendJob(src)
 end
 
@@ -378,18 +414,56 @@ end
 commands.duty = function(src, p, _, _, x, y, z)
     if not p.job then return notify(src, "You don't have a job") end
     if p.onDuty then
-        p.onDuty = false
+        QBCore.SetDuty(src, false)
         notify(src, "You are now off duty")
     else
         if not inArea(p.job.name, x, y, z) then return notify(src, "Go to the " .. jobLabel(p.job.name) .. " to start work") end
-        p.onDuty = true
-        p.dutyMinutes = 0
-        p.dutyInside = true
-        p.dutyPingAt = os.time()
+        QBCore.SetDuty(src, true)
         notify(src, "You are now on duty as " .. roleLabel(p.job.name, p.job.role))
     end
-    sendJob(src)
 end
+
+-- /uniform: the boss (or an admin) designs the work uniform for their own gender
+commands.uniform = function(src, p)
+    local isBoss = p.job and p.job.role == "boss"
+    if not isBoss and not QBCore.IsAdmin(src) then return notify(src, "Only the boss can design the uniform") end
+    local job = p.job and p.job.name or "bank"
+    local row = Database.Select("SELECT components FROM job_uniforms WHERE job = ? AND gender = ?", { job, genderOf(p) })[1]
+    local default = Cfg.List[job].uniform and Cfg.List[job].uniform[genderOf(p)]
+    local start = row and row.components or (default and JSON.Encode(default)) or ""
+    Events.CallRemote("qb-core:client:wardrobeOpen", src, { job, jobLabel(job), genderOf(p), start })
+end
+
+Events.Subscribe("qb-core:server:uniformSave", function(job, json)
+    local src = Events.GetSource()
+    local p = spawned(src)
+    if not p or type(job) ~= "string" or not Cfg.List[job] then return end
+    local isBoss = p.job and p.job.role == "boss" and p.job.name == job
+    if not isBoss and not QBCore.IsAdmin(src) then return notify(src, "Only the boss can design the uniform") end
+
+    -- keep only the clothing slots, as whole numbers
+    local allowed = {}
+    for _, s in ipairs(Cfg.UniformSlots or {}) do allowed[s.id] = true end
+    local ok, list = pcall(JSON.Decode, json)
+    local clean = {}
+    for _, c in ipairs(ok and type(list) == "table" and list or {}) do
+        local id, d, t = toInt(c.id), toInt(c.drawable), toInt(c.texture)
+        if id and allowed[id] and d and d >= 0 and t and t >= 0 then
+            clean[#clean + 1] = { id = id, drawable = d, texture = t }
+        end
+    end
+    if #clean == 0 then return notify(src, "Nothing to save") end
+    local gender = genderOf(p)
+    Database.Execute("INSERT OR REPLACE INTO job_uniforms (job, gender, components, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)",
+        { job, gender, JSON.Encode(clean), p.username, os.time() })
+    notify(src, ("%s uniform (%s) saved - staff wear it on duty"):format(jobLabel(job), gender))
+    QBCore.Log(("Jobs: %s saved the %s %s uniform"):format(p.username, job, gender))
+
+    -- staff already on duty change right away
+    for id, op in pairs(QBCore.Players) do
+        if op.onDuty and op.job and op.job.name == job and genderOf(op) == gender then sendUniform(id, true) end
+    end
+end, true)
 
 Events.Subscribe("qb-core:server:jobCommand", function(cmd, a, b, x, y, z)
     local src = Events.GetSource()

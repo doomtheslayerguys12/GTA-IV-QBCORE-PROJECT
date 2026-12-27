@@ -1,6 +1,7 @@
 -- Bank heist (server side). The server owns the state; clients only ask.
 --   Door 1 (lockpick, minigame) -> alarm to everyone -> vault door 1 (hacking laptop, minigame)
---   -> vault door 2 (thermite, burn timer) -> 6 lockers (hold E: cash, gold, silver, diamonds)
+--   -> vault door 2 (C4: fuse, then the door is blown) -> 6 lockers (hold E: cash, gold, silver, diamonds)
+--   Vault doors 1 and 2 also open for employees with their passcodes (/vaultcode, /vaultcode2).
 --   ResetMinutes after the alarm the bank locks up and the lockers refill.
 -- The server can't read positions, so clients send theirs and we check they're at the right spot.
 
@@ -8,7 +9,9 @@ local Cfg = QBCore.Config.Heist
 local Items = QBCore.Config.Items
 
 local state = {
-    doors = {},      -- [i] = "locked" | "burning" | "open"
+    doors = {},      -- [i] = "locked" | "armed" (C4 ticking) | "open"
+    blown = {},      -- [i] = true when the door was blown open with C4
+    staffOpen = {},  -- [i] = os.time() when a passcode door opened by staff closes again
     lockers = {},    -- [i] = true when emptied
     alarm = false,
     resetAt = 0,
@@ -58,8 +61,12 @@ end
 ---------------------------------------------------------------------------
 
 local function stateJson()
+    local now, open = os.time(), {}
+    for i = 1, #Cfg.Doors do open[i] = (state.staffOpen[i] or 0) > now end
     return JSON.Encode({
         doors = state.doors,
+        blown = state.blown,
+        staffOpen = open,
         lockers = state.lockers,
         alarm = state.alarm,
         resetIn = state.alarm and math.max(0, state.resetAt - os.time()) or 0,
@@ -78,7 +85,8 @@ local function broadcast()
 end
 
 local function reset()
-    for i = 1, #Cfg.Doors do state.doors[i] = "locked" end
+    for i = 1, #Cfg.Doors do state.doors[i] = "locked"; state.blown[i] = false end
+    state.staffOpen = {}
     for i = 1, #Cfg.Lockers do state.lockers[i] = false end
     state.alarm = false
     state.resetAt = 0
@@ -105,10 +113,15 @@ local function startAlarm(by)
     QBCore.Log("Heist: alarm at the " .. Cfg.Name .. " (started by " .. tostring(by) .. ")")
 end
 
--- reset when the time is up
+-- reset when the time is up; passcode doors close again when their time runs out
 Thread.Create(function()
     while true do
-        Thread.Pause(5000)
+        Thread.Pause(1000)
+        local now, changed = os.time(), false
+        for i, t in pairs(state.staffOpen) do
+            if t <= now then state.staffOpen[i] = nil; changed = true end
+        end
+        if changed then broadcast() end
         if state.alarm and os.time() >= state.resetAt then
             reset()
             broadcast()
@@ -153,17 +166,24 @@ Events.Subscribe("qb-core:server:heistDoor", function(index, x, y, z)
         return notify(src, "You need a " .. (item and item.label or d.tool))
     end
 
-    if d.game == "thermite" then
+    if d.game == "c4" then
+        local fuse = (Cfg.C4 and Cfg.C4.Seconds) or 15
         QBCore.RemoveItem(src, d.tool, 1)
-        state.doors[index] = "burning"
+        state.doors[index] = "armed"
+        state.staffOpen[index] = nil
         startAlarm(p.username)
         broadcast()
-        notify(src, ("Thermite placed - stand back! (%d seconds)"):format(Cfg.ThermiteSeconds or 20))
+        notify(src, ("C4 planted - get back! (%d seconds)"):format(fuse))
+        QBCore.Log(("Heist: %s planted C4 on %s"):format(p.username, d.label))
         Thread.Create(function()
-            Thread.Pause((Cfg.ThermiteSeconds or 20) * 1000)
-            if state.doors[index] == "burning" then
+            Thread.Pause(fuse * 1000)
+            if state.doors[index] == "armed" then
                 state.doors[index] = "open"
+                state.blown[index] = true
                 broadcast()
+                for _, id in ipairs(spawnedPlayers()) do
+                    Events.CallRemote("qb-core:client:heistBlast", id, { index })
+                end
             end
         end)
         return
@@ -200,6 +220,162 @@ Events.Subscribe("qb-core:server:heistGameResult", function(ok)
             notify(src, "Hack failed - try again")
         end
     end
+end, true)
+
+---------------------------------------------------------------------------
+-- Passcode doors (vault doors 1 and 2): employees type the numeric code, robbers hack / blow them
+---------------------------------------------------------------------------
+
+local KP = Cfg.Keypad or {}
+local kpTries = {}     -- ["citizenid:key"] = { count, lockedUntil }
+local codes = {}       -- [settings key] = { salt, hash }
+
+-- which door uses which code, and the command that sets it
+local CODE_DOORS = {}  -- [key] = door index
+for i, d in ipairs(Cfg.Doors) do
+    if type(d.passcode) == "string" then CODE_DOORS[d.passcode] = i end
+end
+
+local function loadCode(key)
+    local row = Database.Select("SELECT value FROM server_settings WHERE key = ?", { key })[1]
+    if not row then return nil end
+    local salt, hash = tostring(row.value):match("^(%x+):(%x+)$")
+    return salt and { salt = salt, hash = hash } or nil
+end
+for key in pairs(CODE_DOORS) do codes[key] = loadCode(key) end
+
+local function codeMatches(key, code)
+    local c = codes[key]
+    return c ~= nil and QBCore.SHA256(c.salt .. code) == c.hash
+end
+
+local function isStaff(src, d)
+    local job, role = QBCore.GetJob(src)
+    return d.staffJob ~= nil and job == d.staffJob, role
+end
+
+local function openFor(index, seconds)
+    state.staffOpen[index] = os.time() + seconds
+    broadcast()
+end
+
+-- /vaultcode 1234 (door 1) and /vaultcode2 1234 (door 2), bank boss only
+Events.Subscribe("qb-core:server:vaultSetCode", function(code, which)
+    local src = Events.GetSource()
+    local p = QBCore.Players[src]
+    if not p or not p.character then return end
+    which = toInt(which) or 1
+    local key = which == 2 and "vault2_passcode" or "vault_passcode"
+    local index = CODE_DOORS[key]
+    local d = index and Cfg.Doors[index]
+    if not d then return notify(src, "That vault door has no passcode") end
+    local cmd = which == 2 and "/vaultcode2" or "/vaultcode"
+
+    local job, role = QBCore.GetJob(src)
+    if job ~= d.staffJob or not (KP.SetterRoles or {})[role] then
+        return notify(src, "Only the bank boss can change the vault passcodes")
+    end
+    code = tostring(code or "")
+    local minL, maxL = KP.MinLength or 4, KP.MaxLength or 8
+    if not code:match("^%d+$") or #code < minL or #code > maxL then
+        return notify(src, ("Usage: %s <%d-%d digits>"):format(cmd, minL, maxL))
+    end
+    local salt = QBCore.GenerateSalt(8)
+    local hash = QBCore.SHA256(salt .. code)
+    Database.Execute([[
+        INSERT OR REPLACE INTO server_settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+    ]], { key, salt .. ":" .. hash, p.character.citizenid, os.time() })
+    codes[key] = { salt = salt, hash = hash }
+    for k in pairs(kpTries) do if k:sub(-#key - 1) == ":" .. key then kpTries[k] = nil end end
+    notify(src, ("Passcode for the %s changed. Tell it only to the employees who need it."):format(d.label:lower()))
+    QBCore.Log(("Heist: %s changed the passcode of %s"):format(p.username, d.label))
+end, true)
+
+-- an employee typed a code on the keypad
+Events.Subscribe("qb-core:server:vaultKeypad", function(index, code, x, y, z)
+    local src = Events.GetSource()
+    local p = QBCore.Players[src]
+    if not p or not p.spawned or not p.character then return end
+    index = toInt(index)
+    local d = index and Cfg.Doors[index]
+    if not d or type(d.passcode) ~= "string" then return end
+    local key = d.passcode
+    if not isStaff(src, d) then return notify(src, "Only bank employees can use this keypad") end
+    if not near(usePoint(d), x, y, z) then return notify(src, "Get closer to the keypad") end
+    if state.doors[index] ~= "locked" then return notify(src, d.label .. " can't be opened right now") end
+    if not codes[key] then
+        return notify(src, ("No passcode set for the %s yet - the bank boss sets one with %s"):format(
+            d.label:lower(), key == "vault2_passcode" and "/vaultcode2" or "/vaultcode"))
+    end
+
+    local tkey = p.character.citizenid .. ":" .. key
+    local t = kpTries[tkey] or { count = 0, lockedUntil = 0 }
+    kpTries[tkey] = t
+    if t.lockedUntil > os.time() then
+        return notify(src, ("Keypad locked - try again in %d seconds"):format(t.lockedUntil - os.time()))
+    end
+
+    code = tostring(code or "")
+    if code:match("^%d+$") and codeMatches(key, code) then
+        t.count = 0
+        openFor(index, KP.OpenSeconds or 60)
+        notify(src, ("Code accepted - the %s opens (closes in %d seconds)"):format(d.label:lower(), KP.OpenSeconds or 60))
+        QBCore.Log(("Heist: %s opened %s with the passcode"):format(p.username, d.label))
+    else
+        t.count = t.count + 1
+        if t.count >= (KP.MaxTries or 3) then
+            t.count = 0
+            t.lockedUntil = os.time() + (KP.LockoutSeconds or 60)
+            notify(src, ("Wrong code - keypad locked for %d seconds"):format(KP.LockoutSeconds or 60))
+            QBCore.Log(("Heist: %s got the passcode of %s wrong too often"):format(p.username, d.label))
+        else
+            notify(src, ("Wrong code (%d/%d)"):format(t.count, KP.MaxTries or 3))
+        end
+    end
+end, true)
+
+-- an employee closes the door again before its time is up
+Events.Subscribe("qb-core:server:vaultClose", function(index, x, y, z)
+    local src = Events.GetSource()
+    local p = QBCore.Players[src]
+    if not p or not p.spawned then return end
+    index = toInt(index)
+    local d = index and Cfg.Doors[index]
+    if not d or not (d.passcode or d.badge) or not state.staffOpen[index] then return end
+    if not isStaff(src, d) then return notify(src, "Only bank employees can close the vault") end
+    if not isPos(x, y, z) or dist(d, x, y, z) > 4.0 then return notify(src, "Get closer to the door") end
+    state.staffOpen[index] = nil
+    broadcast()
+    notify(src, d.label .. " closed")
+end, true)
+
+-- a badge door (back office): an employee presses E at it, it opens for a few seconds
+Events.Subscribe("qb-core:server:doorBadge", function(index, x, y, z)
+    local src = Events.GetSource()
+    local p = QBCore.Players[src]
+    if not p or not p.spawned then return end
+    index = toInt(index)
+    local d = index and Cfg.Doors[index]
+    if not d or not d.badge then return end
+    if not isStaff(src, d) then return notify(src, "Only employees with a Company ID can open this door") end
+    if not isPos(x, y, z) or dist(d, x, y, z) > 4.0 then return notify(src, "Get closer to the door") end
+    if state.doors[index] ~= "locked" then return end
+    openFor(index, d.badgeSeconds or 8)
+end, true)
+
+-- anyone inside the vault can open the door from the inside so nobody gets locked in
+Events.Subscribe("qb-core:server:vaultExit", function(index, x, y, z)
+    local src = Events.GetSource()
+    local p = QBCore.Players[src]
+    if not p or not p.spawned then return end
+    index = toInt(index)
+    local d = index and Cfg.Doors[index]
+    if not d or not (d.passcode or d.badge) or not isPos(x, y, z) then return end
+    if dist(d, x, y, z) > 4.0 then return end
+    local r = math.rad(d.heading)
+    local s = (x - d.x) * -math.sin(r) + (y - d.y) * math.cos(r) -- metres past the door, into the vault
+    if s < (d.badge and 0.3 or (d.barrier or 0)) then return notify(src, "Open it from the outside") end
+    openFor(index, d.badge and (d.badgeSeconds or 8) or (KP.ExitSeconds or 15))
 end, true)
 
 ---------------------------------------------------------------------------
@@ -288,4 +464,48 @@ Events.Subscribe("qb-core:server:heistAdmin", function(cmd)
             state.alarm and "ON" or "off", open, #Cfg.Doors, emptied, #Cfg.Lockers,
             state.alarm and (", reset in " .. math.ceil((state.resetAt - os.time()) / 60) .. " min") or ""))
     end
+end, true)
+
+---------------------------------------------------------------------------
+-- Placed doors: admins line a door up in game (/vaultdoor adjust); saved per door, sent to everyone
+---------------------------------------------------------------------------
+
+local swingPlace = {}  -- [door index] = { x, y, z, turn } (hinge offset in the frame's axes + extra turn)
+
+for i in ipairs(Cfg.Doors) do
+    local row = Database.Select("SELECT value FROM server_settings WHERE key = ?", { "swing_place_" .. i })[1]
+    if row then
+        local n = {}
+        for v in tostring(row.value):gmatch("[^,]+") do n[#n + 1] = tonumber(v) end
+        if n[1] and n[2] and n[3] and n[4] then swingPlace[i] = { x = n[1], y = n[2], z = n[3], turn = n[4] } end
+    end
+end
+
+local function swingPlaceJson()
+    local list = {}
+    for i, v in pairs(swingPlace) do list[tostring(i)] = v end
+    return JSON.Encode(list)
+end
+
+Events.Subscribe("qb-core:server:playerSpawned", function(src)
+    if Player.IsConnected(src) then Events.CallRemote("qb-core:client:swingPlace", src, { swingPlaceJson() }) end
+end)
+
+Events.Subscribe("qb-core:server:swingPlaceSave", function(index, hx, hy, hz, turn)
+    local src = Events.GetSource()
+    local p = QBCore.Players[src]
+    if not p or not QBCore.IsAdmin(src) then return end
+    index = toInt(index)
+    hx, hy, hz, turn = tonumber(hx), tonumber(hy), tonumber(hz), tonumber(turn)
+    if not index or not Cfg.Doors[index] or not Cfg.Doors[index].swing or not hx or not hy or not hz or not turn then return end
+    local function clamp(v) return math.max(-3, math.min(3, v)) end
+    hx, hy, hz, turn = clamp(hx), clamp(hy), clamp(hz), turn % 360
+    swingPlace[index] = { x = hx, y = hy, z = hz, turn = turn }
+    Database.Execute([[
+        INSERT OR REPLACE INTO server_settings (key, value, updated_by, updated_at) VALUES (?, ?, ?, ?)
+    ]], { "swing_place_" .. index, ("%.3f,%.3f,%.3f,%.2f"):format(hx, hy, hz, turn), p.username, os.time() })
+    local json = swingPlaceJson()
+    for _, id in ipairs(spawnedPlayers()) do Events.CallRemote("qb-core:client:swingPlace", id, { json }) end
+    notify(src, Cfg.Doors[index].label .. " position saved")
+    QBCore.Log(("Heist: %s placed %s: hinge %.2f %.2f %.2f turn %.1f"):format(p.username, Cfg.Doors[index].label, hx, hy, hz, turn))
 end, true)

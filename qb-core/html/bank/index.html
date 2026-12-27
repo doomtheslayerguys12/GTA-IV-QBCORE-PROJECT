@@ -15,7 +15,22 @@
             <button class="close" id="closeBtn" title="Close (Esc)">✕</button>
         </header>
 
-        <div class="content">
+        <!-- ATM: insert card + PIN -->
+        <div class="pin-panel hidden" id="pinPanel">
+            <div class="pin-title">Insert your card</div>
+            <div class="pin-cards" id="pinCards"></div>
+            <div class="pin-title small">Enter your PIN</div>
+            <div class="pin-dots" id="pinDots"><span></span><span></span><span></span><span></span></div>
+            <div class="pin-pad" id="pinPad">
+                <button>1</button><button>2</button><button>3</button>
+                <button>4</button><button>5</button><button>6</button>
+                <button>7</button><button>8</button><button>9</button>
+                <button data-key="clear">C</button><button>0</button><button data-key="ok" class="ok">OK</button>
+            </div>
+            <div class="message" id="pinMessage"></div>
+        </div>
+
+        <div class="content" id="content">
             <!-- Account card -->
             <aside class="account">
                 <div class="acc-label">Account holder</div>

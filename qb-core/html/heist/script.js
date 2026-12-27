@@ -154,6 +154,42 @@ function startHack() {
     hackRound();
 }
 
+// ---------------------------------------------------------------- Passcode keypad
+let kp = null; // { code, min, max }
+
+function kpRender() {
+    $("kpDisplay").textContent = kp.code.length ? "\u25CF ".repeat(kp.code.length).trim() : "- - - -";
+}
+
+function openKeypad(label, min, max) {
+    hideGames();
+    kp = { code: "", min: min || 4, max: max || 8 };
+    $("kpTitle").textContent = String(label || "Vault door").toUpperCase();
+    $("keypad").classList.remove("hidden");
+    window.focus();
+    kpRender();
+}
+
+function closeKeypad(code) {
+    if (!kp) return;
+    kp = null;
+    $("keypad").classList.add("hidden");
+    send("qb-core:heist:keypad", [code || ""]); // "" = cancelled
+}
+
+function kpPress(k) {
+    if (!kp) return;
+    if (k === "clear") kp.code = "";
+    else if (k === "back") kp.code = kp.code.slice(0, -1);
+    else if (k === "ok") { if (kp.code.length >= kp.min) closeKeypad(kp.code); return; }
+    else if (/^\d$/.test(k) && kp.code.length < kp.max) kp.code += k;
+    kpRender();
+}
+
+document.querySelectorAll("#kpGrid button").forEach((b) => {
+    b.addEventListener("mousedown", (e) => { e.preventDefault(); kpPress(b.dataset.k); });
+});
+
 // ---------------------------------------------------------------- Progress bar
 let progressTimer = null;
 
@@ -188,6 +224,17 @@ function isLockpickKey(e) {
 }
 
 window.addEventListener("keydown", (e) => {
+    if (kp) {
+        const k = e.keyCode || e.which;
+        e.preventDefault();
+        if (e.key === "Escape" || k === 27) closeKeypad("");
+        else if (e.key === "Enter" || k === 13) kpPress("ok");
+        else if (e.key === "Backspace" || k === 8) kpPress("back");
+        else if (/^\d$/.test(e.key)) kpPress(e.key);
+        else if (k >= 96 && k <= 105) kpPress(String(k - 96)); // number pad
+        else if (k >= 48 && k <= 57) kpPress(String(k - 48));
+        return;
+    }
     if (!active) return;
     if (e.key === "Escape" || e.keyCode === 27) { finish("cancel"); return; }
     if (active === "lockpick" && isLockpickKey(e)) {
@@ -205,6 +252,7 @@ if (inGame) {
         if (type === "lockpick") startLockpick();
         else if (type === "hack") startHack();
     });
+    Events.Subscribe("keypad", (label, min, max) => openKeypad(label, min, max));
     Events.Subscribe("progress", (label, seconds) => showProgress(label, seconds));
     Events.Subscribe("hideProgress", () => hideProgress());
     Events.Subscribe("stop", () => { hideGames(); hideProgress(); });

@@ -170,6 +170,20 @@ if QBCore.DB.Connected then
     ]], {})
     Database.Execute("CREATE INDEX IF NOT EXISTS idx_loans_owner ON loans(citizenid)", {})
 
+    -- Debit cards for ATMs. status: active | blocked (wrong PIN) | replaced (a new card was issued)
+    Database.Execute([[
+        CREATE TABLE IF NOT EXISTS bank_cards (
+            number     TEXT    PRIMARY KEY,
+            citizenid  TEXT    NOT NULL,
+            pin_hash   TEXT    NOT NULL,
+            salt       TEXT    NOT NULL,
+            status     TEXT    NOT NULL DEFAULT 'active',
+            tries      INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+        )
+    ]], {})
+    Database.Execute("CREATE INDEX IF NOT EXISTS idx_cards_owner ON bank_cards(citizenid)", {})
+
     -- Investments. product: savings | fund | term. status: open | closed
     --   units: fund units bought (amount / price), rate: % (savings per day, term for the whole term)
     Database.Execute([[
@@ -237,6 +251,28 @@ if QBCore.DB.Connected then
         )
     ]], {})
     Database.Execute("CREATE INDEX IF NOT EXISTS idx_safe_boxes_owner ON safe_boxes(owner)", {})
+
+    -- Work uniforms per job and gender (designed in game by the boss with /uniform)
+    Database.Execute([[
+        CREATE TABLE IF NOT EXISTS job_uniforms (
+            job        TEXT    NOT NULL,
+            gender     TEXT    NOT NULL,
+            components TEXT    NOT NULL,
+            updated_by TEXT    NOT NULL,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (job, gender)
+        )
+    ]], {})
+
+    -- Small server settings (e.g. the bank vault passcode, stored hashed)
+    Database.Execute([[
+        CREATE TABLE IF NOT EXISTS server_settings (
+            key        TEXT PRIMARY KEY,
+            value      TEXT NOT NULL,
+            updated_by TEXT,
+            updated_at INTEGER
+        )
+    ]], {})
 
     -- Bank doors + ATMs, placed in game by admins with /addbank and /addatm
     Database.Execute([[

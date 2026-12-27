@@ -106,7 +106,15 @@ local function fromUI()
 end
 
 Events.Subscribe("qb-core:phone:close", function()
-    if fromUI() then closePhone() end
+    if fromUI() then
+        if QBCore.SetPushToTalkHeld then QBCore.SetPushToTalkHeld(false) end
+        closePhone()
+    end
+end)
+
+-- N held inside the phone (the game doesn't see keys while the phone has the keyboard)
+Events.Subscribe("qb-core:phone:ptt", function(held)
+    if fromUI() and QBCore.SetPushToTalkHeld then QBCore.SetPushToTalkHeld(held == true) end
 end)
 
 Events.Subscribe("qb-core:phone:camera", function()
@@ -159,8 +167,18 @@ Events.Subscribe("qb-core:client:phonePush", function(kind, json)
         QBCore.VoiceCallPartner = nil
     end
 
-    if kind == "message" or kind == "mail" or kind == "incomingCall" or kind == "bank" then
+    if kind == "message" or kind == "mail" or kind == "bank" then
         peek()
     end
     if ui then WebUI.CallEvent(ui, "push", { kind, json }) end
+
+    -- someone is calling: bring the phone up on the call screen (name + answer / decline).
+    -- Not while another menu has the keyboard or in camera mode: then only the banner shows.
+    if kind == "incomingCall" then
+        if WebUI.GetFocus() == -1 and not cameraMode and not Game.IsCharDead(Game.GetPlayerChar(Game.GetPlayerId())) then
+            openPhone()
+        else
+            peek()
+        end
+    end
 end, true)

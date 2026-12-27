@@ -399,6 +399,7 @@ end)
 
 Events.Subscribe("qb-core:server:playerSpawned", function(src)
     sendDrops(src)
+    sendState(src) -- the client keeps a count of what it carries (heist hints etc.)
     -- characters made before nationality existed: ask them to set it (gives the ID card)
     local p = QBCore.Players[src]
     if p and p.character and not p.character.nationality then

@@ -109,3 +109,33 @@ html, body {
     overflow: hidden;
 }
 #progressFill { height: 100%; width: 0; background: linear-gradient(90deg, #f39c12, #f1c40f); }
+
+/* Passcode keypad */
+.keypad { width: 360px; }
+.kpDisplay {
+    margin: 18px auto 16px;
+    height: 54px;
+    line-height: 54px;
+    font-size: 28px;
+    letter-spacing: 6px;
+    color: #2ecc71;
+    background: #0b1014;
+    border: 1px solid #34434e;
+    border-radius: 6px;
+    font-family: Consolas, monospace;
+}
+.kpGrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.kpGrid button {
+    height: 56px;
+    font-size: 22px;
+    font-weight: 700;
+    color: #e8ecef;
+    background: #1d262d;
+    border: 1px solid #34434e;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.kpGrid button:hover { background: #26323b; }
+.kpGrid button:active { background: #34434e; }
+.kpGrid .kpClear { color: #e67e22; }
+.kpGrid .kpOk { color: #2ecc71; }

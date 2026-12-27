@@ -76,6 +76,7 @@ local map = {
     job = "info",
     duty = "duty",
     badge = "badge",
+    uniform = "uniform",
 }
 
 Events.Subscribe("chatCommand", function(message)

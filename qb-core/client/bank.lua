@@ -17,6 +17,61 @@ local function canUseKeys()
 end
 
 ---------------------------------------------------------------------------
+-- Bank doors lead into the one bank interior (the Bank of Liberty); leaving puts you back outside
+-- the bank you came from.
+---------------------------------------------------------------------------
+
+local BI = Cfg.BankInterior or {}
+local cameFrom = nil      -- { x, y, z, label } the bank door used to come in
+local teleporting = false
+
+local function teleport(x, y, z, heading)
+    if teleporting then return end
+    teleporting = true
+    Thread.Create(function()
+        local ped = myPed()
+        pcall(Game.DoScreenFadeOut, 400)
+        Thread.Pause(450)
+        Game.FreezeCharPosition(ped, true)
+        pcall(Game.RequestCollisionAtPosn, x, y, z)
+        pcall(Game.LoadScene, x, y, z)
+        Game.SetCharCoordinates(ped, x, y, z - 1.0)
+        if heading then Game.SetCharHeading(ped, heading) end
+        Thread.Pause(700) -- let the building load around you
+        Game.FreezeCharPosition(ped, false)
+        pcall(Game.DoScreenFadeIn, 400)
+        teleporting = false
+    end)
+end
+
+-- does this bank door lead inside? (doors at the interior itself keep the bank screen)
+local function leadsInside(spot)
+    if not BI.enabled or spot.kind ~= "bank" or not BI.entry then return false end
+    local e = BI.entry
+    local dx, dy = spot.x - e.x, spot.y - e.y
+    return dx * dx + dy * dy > (BI.KeepScreenWithin or 80) ^ 2
+end
+
+local function enterBank(spot)
+    cameFrom = { x = spot.x, y = spot.y, z = spot.z, label = spot.label }
+    local e = BI.entry
+    teleport(e.x, e.y, e.z, e.heading)
+end
+
+-- walked out of the interior's front doors: back to the bank door you came in by
+local function checkLeaveBank(x, y, z)
+    if not cameFrom or teleporting then return end
+    local ex = BI.exit
+    if not ex then return end
+    if x < ex.exitX and y > ex.minY and y < ex.maxY and z > ex.minZ and z < ex.maxZ then
+        local back = cameFrom
+        cameFrom = nil
+        teleport(back.x, back.y, back.z, nil)
+        Game.PrintStringWithLiteralStringNow("STRING", "You left the " .. tostring(back.label), 3000, 1)
+    end
+end
+
+---------------------------------------------------------------------------
 -- Cash display
 ---------------------------------------------------------------------------
 
@@ -66,6 +121,12 @@ Events.Subscribe("qb-core:bank:action", function(action, amount, to, note)
     if not fromUI() then return end
     local x, y, z = Game.GetCharCoordinates(myPed())
     Events.CallRemote("qb-core:server:bankAction", { action, amount, to or "", note or "", x, y, z })
+end)
+
+Events.Subscribe("qb-core:bank:pin", function(card, pin)
+    if not fromUI() then return end
+    local x, y, z = Game.GetCharCoordinates(myPed())
+    Events.CallRemote("qb-core:server:bankPin", { tostring(card), tostring(pin), x, y, z })
 end)
 
 Events.Subscribe("qb-core:client:bankClose", function()
@@ -137,15 +198,18 @@ Events.Subscribe("qb-core:client:playerSpawned", function()
                 end
             end
 
-            if here and not isOpen then
+            checkLeaveBank(x, y, z)
+
+            if here and not isOpen and not teleporting then
+                local inside = leadsInside(here)
                 hintTick = hintTick - 1
                 if hintTick <= 0 then
                     hintTick = 60
-                    Game.PrintStringWithLiteralStringNow("STRING",
-                        "Press E to use the " .. (here.kind == "atm" and "ATM" or "bank"), 1100, 1)
+                    Game.PrintStringWithLiteralStringNow("STRING", inside and "Press E to enter the bank"
+                        or ("Press E to use the " .. (here.kind == "atm" and "ATM" or "bank")), 1100, 1)
                 end
                 if canUseKeys() and Game.IsGameKeyboardKeyJustPressed(Cfg.UseKey) then
-                    openBank(here)
+                    if inside then enterBank(here) else openBank(here) end
                 end
             else
                 hintTick = 0

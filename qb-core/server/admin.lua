@@ -2,7 +2,7 @@
 --   /tp x y z   teleport (you can paste the /pos output: /tp { x = 1.0, y = 2.0, z = 3.0 })
 --   /noclip     fly through walls (toggle)
 
-local allowed = { tp = true, noclip = true, bankdoor = true }
+local allowed = { tp = true, noclip = true, bankdoor = true, findmodel = true, vaultdoor = true, hidemodel = true, sitadjust = true, chairdebug = true }
 
 Events.Subscribe("qb-core:server:adminRequest", function(cmd, args)
     local src = Events.GetSource()

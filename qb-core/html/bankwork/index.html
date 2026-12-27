@@ -13,7 +13,8 @@
                 <span class="logo">&#127963; BANK OF LIBERTY &middot; STAFF TERMINAL</span>
                 <span id="tWho"></span>
                 <button class="ghost" id="tLogout">Log out</button>
-                <button class="ghost" id="tStand">Stand up (Esc)</button>
+                <button class="ghost" id="tHide">Close computer (Esc)</button>
+                <button class="ghost" id="tStand">Stand up</button>
             </div>
 
             <!-- login -->
@@ -137,6 +138,13 @@
                     </select>
                     <input id="cLoanPurpose" maxlength="100" placeholder="What is it for? (optional)">
                     <button id="cLoanSend">Ask for a loan</button>
+                </div>
+                <div id="cCard" class="hidden">
+                    <div class="note">A debit card is needed at ATMs. Choose a 4-digit PIN - only you know it,
+                        the employee never sees it. A new card blocks your old one.</div>
+                    <input id="cPin" type="password" inputmode="numeric" maxlength="4" placeholder="PIN (4 digits)">
+                    <input id="cPin2" type="password" inputmode="numeric" maxlength="4" placeholder="Repeat the PIN">
+                    <button id="cCardSend">Request debit card</button>
                 </div>
                 <div id="cInvest" class="hidden">
                     <select id="cInvProduct"></select>

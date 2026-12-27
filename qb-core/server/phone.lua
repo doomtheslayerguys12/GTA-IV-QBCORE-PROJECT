@@ -372,7 +372,9 @@ handlers.startCall = function(src, player, data)
 
     calls[src] = { partner = target, state = "calling", logId = logId }
     calls[target] = { partner = src, state = "ringing", logId = logId }
-    push(target, "incomingCall", { number = me })
+    -- caller ID: number + the caller's name (shown when the number isn't saved in the contacts)
+    push(target, "incomingCall", { number = me,
+        name = player.character.firstname .. " " .. player.character.lastname })
 
     -- stop ringing after RingTimeout seconds
     Thread.Create(function()

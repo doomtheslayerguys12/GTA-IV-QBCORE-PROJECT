@@ -17,6 +17,7 @@
 QBConfig.Items = {
     -- Documents (card = true: "use" shows it to you and the players next to you)
     id_card  = { label = "Citizen ID Card", icon = "🪪", weight = 50, unique = true, card = true, description = "Your official ID. Use it to show it to people around you." },
+    debit_card = { label = "Debit Card", icon = "💳", weight = 10, unique = true, description = "Bank of Liberty debit card. Needed at ATMs (with your PIN)." },
     loan_document = { label = "Loan Document", icon = "📄", weight = 10, unique = true, description = "Bank of Liberty loan agreement. Show it to your boss so your salary pays the loan." },
     company_id = { label = "Company ID", icon = "📛", weight = 20, unique = true, description = "Staff badge. Opens the staff-only doors at your workplace." },
 
@@ -62,7 +63,7 @@ QBConfig.Items = {
     -- Heist tools (used up at the bank's locked points, not from the inventory)
     lockpick    = { label = "Lockpick",        icon = "🪛", weight = 100,  description = "Opens simple locks. Might break." },
     hack_laptop = { label = "Hacking Laptop",  icon = "💻", weight = 2000, description = "Cracks electronic vault locks." },
-    thermite    = { label = "Thermite Charge", icon = "🧨", weight = 1000, description = "Burns through heavy steel doors." },
+    c4          = { label = "C4 Explosive",    icon = "💣", weight = 1000, description = "Plastic explosive with a timer. Blows open heavy steel doors." },
 
     -- Heist loot
     gold_bar    = { label = "Gold Bar",   icon = "🥇", weight = 2000, description = "A heavy bar of gold. Worth a lot to the right buyer." },

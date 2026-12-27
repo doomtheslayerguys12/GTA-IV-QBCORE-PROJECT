@@ -47,7 +47,7 @@ function chatHtml(messages, me) {
 const KIND_LABEL = {
     deposit: "Deposit", withdraw: "Withdraw", transfer: "Transfer", help: "Help ticket",
     account: "Open a bank account", loan: "Loan", repay: "Loan repayment",
-    invest: "Invest", cashout: "Cash out investment",
+    invest: "Invest", cashout: "Cash out investment", card: "Debit card (customer chose a PIN)",
 };
 const MODE_LABEL = { installments: "daily installments", duedate: "pay all by the due date" };
 let limits = {};
@@ -132,7 +132,8 @@ function term(action, data) { send("qb-core:bw:term", [action, JSON.stringify(da
 
 $("tLoginBtn").onclick = () => send("qb-core:bw:login");
 $("tLogout").onclick = () => send("qb-core:bw:logout");
-$("tStand").onclick = () => send("qb-core:bw:close");
+$("tStand").onclick = () => send("qb-core:bw:stand");
+$("tHide").onclick = () => send("qb-core:bw:close");
 $("tApprove").onclick = () => term("decide", { approve: true });
 $("tDecline").onclick = () => term("decide", { approve: false });
 $("tSend").onclick = () => { const v = $("tReply").value.trim(); if (v) { term("reply", { text: v }); $("tReply").value = ""; } };
@@ -199,7 +200,7 @@ function renderOffice(action, rows) {
 const SERVICE_LABEL = {
     deposit: "Deposit cash", withdraw: "Withdraw cash", transfer: "Transfer", help: "I have a problem",
     account: "Open an account", loan: "Request a loan", repay: "Repay my loan",
-    invest: "Invest money", cashout: "Cash out investment",
+    invest: "Invest money", cashout: "Cash out investment", card: "Get a debit card",
 };
 
 function pickService(kind) {
@@ -211,6 +212,7 @@ function pickService(kind) {
     $("cAccount").classList.toggle("hidden", kind !== "account");
     $("cLoan").classList.toggle("hidden", kind !== "loan");
     $("cInvest").classList.toggle("hidden", kind !== "invest");
+    $("cCard").classList.toggle("hidden", kind !== "card");
     $("cCashout").classList.toggle("hidden", kind !== "cashout");
     $("cTo").classList.toggle("hidden", kind !== "transfer");
     $("cNote").classList.toggle("hidden", kind !== "transfer");
@@ -426,3 +428,23 @@ function enhanceSelect(sel) {
     new MutationObserver(build).observe(sel, { childList: true, attributes: true, attributeFilter: ["class"] });
 }
 document.querySelectorAll("select").forEach(enhanceSelect);
+
+// Push-to-talk (N) while this screen has the keyboard; not while typing in a text box
+const isTyping = () => { const t = document.activeElement && document.activeElement.tagName; return t === "INPUT" || t === "TEXTAREA"; };
+let pttDown = false;
+document.addEventListener("keydown", (e) => {
+    if (mode && !pttDown && (e.key === "n" || e.key === "N") && !isTyping()) { pttDown = true; send("qb-core:bw:ptt", [true]); }
+});
+document.addEventListener("keyup", (e) => {
+    if (pttDown && (e.key === "n" || e.key === "N")) { pttDown = false; send("qb-core:bw:ptt", [false]); }
+});
+window.addEventListener("blur", () => { if (pttDown) { pttDown = false; send("qb-core:bw:ptt", [false]); } });
+
+// Debit card request: the PIN goes to the server only
+$("cCardSend").onclick = () => {
+    const a = $("cPin").value, b = $("cPin2").value;
+    if (!/^\d{4}$/.test(a)) return status("cStatus", "The PIN must be 4 digits", false);
+    if (a !== b) return status("cStatus", "The PINs don't match", false);
+    send("qb-core:bw:request", [JSON.stringify({ kind: "card", pin: a })]);
+    $("cPin").value = ""; $("cPin2").value = "";
+};

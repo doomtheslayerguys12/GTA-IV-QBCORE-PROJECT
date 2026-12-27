@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>QBCore IV - Uniform</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { width: 100%; height: 100%; overflow: hidden; background: transparent;
+            font-family: "Segoe UI", Arial, sans-serif; color: #e6ecf0; user-select: none; }
+        .panel { position: absolute; left: 60px; top: 50%; transform: translateY(-50%); width: 440px;
+            background: rgba(12, 20, 28, 0.93); border: 1px solid #2b4257; border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); padding: 20px 22px; }
+        h1 { font-size: 20px; color: #f1c40f; letter-spacing: 1px; }
+        .sub { color: #9fb3c4; font-size: 13px; margin: 4px 0 14px; line-height: 1.4; }
+        .row { display: grid; grid-template-columns: 120px 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+        .row .label { font-weight: 600; font-size: 14px; }
+        .pick { display: flex; align-items: center; justify-content: space-between; background: #0d1620;
+            border: 1px solid #243a4d; border-radius: 6px; }
+        .pick button { width: 32px; height: 32px; border: 0; background: transparent; color: #5dade2;
+            font-size: 18px; cursor: pointer; }
+        .pick button:hover { background: #1b2f41; }
+        .pick span { font-size: 13px; color: #c7d5e0; }
+        .head { display: grid; grid-template-columns: 120px 1fr 1fr; gap: 8px; font-size: 12px; color: #6d7a83; margin-bottom: 6px; }
+        .buttons { display: flex; gap: 10px; margin-top: 16px; }
+        .buttons button { flex: 1; padding: 11px; border: 0; border-radius: 6px; font-weight: 700; cursor: pointer; color: #fff; }
+        #save { background: #27ae60; }
+        #cancel { background: #34495e; }
+    </style>
+</head>
+<body>
+    <div class="panel">
+        <h1 id="title">Work uniform</h1>
+        <div class="sub" id="sub"></div>
+        <div class="head"><span></span><span>Style</span><span>Colour</span></div>
+        <div id="rows"></div>
+        <div class="buttons">
+            <button id="save">Save uniform</button>
+            <button id="cancel">Cancel (Esc)</button>
+        </div>
+    </div>
+    <script>
+        const inGame = typeof Events !== "undefined";
+        const $ = (id) => document.getElementById(id);
+        const send = (name, args) => { if (inGame) Events.Call(name, args || []); };
+        let rows = [];
+
+        function render() {
+            $("rows").innerHTML = rows.map((r) => `
+                <div class="row">
+                    <span class="label">${r.label}</span>
+                    <div class="pick"><button data-id="${r.id}" data-what="d" data-step="-1">◀</button>
+                        <span>${r.drawable + 1} / ${Math.max(1, r.drawables)}</span>
+                        <button data-id="${r.id}" data-what="d" data-step="1">▶</button></div>
+                    <div class="pick"><button data-id="${r.id}" data-what="t" data-step="-1">◀</button>
+                        <span>${r.texture + 1} / ${Math.max(1, r.textures)}</span>
+                        <button data-id="${r.id}" data-what="t" data-step="1">▶</button></div>
+                </div>`).join("");
+            document.querySelectorAll(".pick button").forEach((b) => (b.onclick = () => {
+                const r = rows.find((x) => String(x.id) === b.dataset.id);
+                if (!r) return;
+                const step = Number(b.dataset.step);
+                if (b.dataset.what === "d") {
+                    const d = (r.drawable + step + r.drawables) % Math.max(1, r.drawables);
+                    send("qb-core:wardrobe:set", [r.id, d, 0]); // new style starts at its first colour
+                } else {
+                    const t = (r.texture + step + Math.max(1, r.textures)) % Math.max(1, r.textures);
+                    send("qb-core:wardrobe:set", [r.id, r.drawable, t]);
+                }
+            }));
+        }
+
+        $("save").onclick = () => send("qb-core:wardrobe:save");
+        $("cancel").onclick = () => send("qb-core:wardrobe:cancel");
+        document.addEventListener("keydown", (e) => { if (e.key === "Escape") send("qb-core:wardrobe:cancel"); });
+
+        if (inGame) {
+            Events.Subscribe("open", (label, gender) => {
+                $("title").textContent = label + " uniform";
+                $("sub").textContent = `Designing the ${gender} uniform on yourself. Pick formal clothes and shoes, then Save. ` +
+                    "Staff wear it automatically while on duty.";
+            });
+            Events.Subscribe("state", (json) => { try { rows = JSON.parse(json); render(); } catch (e) {} });
+        }
+    </script>
+</body>
+</html>

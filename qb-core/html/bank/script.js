@@ -31,9 +31,49 @@ function fmtTime(ts) {
     return `${d.getMonth() + 1}/${d.getDate()} ${d.toTimeString().slice(0, 5)}`;
 }
 
+// ---------- ATM: card + PIN ----------
+let pin = "";
+let chosenCard = null;
+
+function renderPin() {
+    const cards = arr(state.cards);
+    if (!cards.some((c) => c.number === chosenCard)) chosenCard = cards.length ? cards[0].number : null;
+    $("pinCards").innerHTML = cards.map((c) => `<button class="pin-card ${c.number === chosenCard ? "active" : ""}" data-card="${esc(c.number)}">
+        ${esc(c.masked)}<small>${esc(c.name)}</small></button>`).join("");
+    document.querySelectorAll(".pin-card").forEach((b) => (b.onclick = () => { chosenCard = b.dataset.card; renderPin(); }));
+    document.querySelectorAll("#pinDots span").forEach((d, i) => d.classList.toggle("on", i < pin.length));
+}
+
+function pinKey(k) {
+    if (k === "clear") pin = "";
+    else if (k === "ok") return submitPin();
+    else if (/^\d$/.test(k) && pin.length < 4) pin += k;
+    renderPin();
+}
+
+function submitPin() {
+    if (!chosenCard) return;
+    if (pin.length !== 4) { $("pinMessage").textContent = "Enter your 4-digit PIN"; return; }
+    $("pinMessage").textContent = "Checking...";
+    send("qb-core:bank:pin", [chosenCard, pin]);
+    pin = "";
+    renderPin();
+}
+
+document.querySelectorAll("#pinPad button").forEach((b) => (b.onclick = () => pinKey(b.dataset.key || b.textContent.trim())));
+
 function render() {
     document.body.classList.toggle("atm", state.kind === "atm");
-    $("place").textContent = state.label || (state.kind === "atm" ? "ATM" : "Bank");
+    const needPin = !!state.needPin;
+    $("pinPanel").classList.toggle("hidden", !needPin);
+    $("content").classList.toggle("hidden", needPin);
+    if (needPin) {
+        $("place").textContent = state.label || "ATM";
+        $("pinMessage").textContent = state.message || "";
+        renderPin();
+        return;
+    }
+    $("place").textContent = (state.label || (state.kind === "atm" ? "ATM" : "Bank")) + (state.card ? " - card " + state.card : "");
     $("accName").textContent = state.name || "-";
     $("accNumber").textContent = state.citizenid || "-";
     $("balance").textContent = money(state.balance || 0);
@@ -91,6 +131,11 @@ document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
         e.preventDefault();
         send("qb-core:bank:close", []);
+    } else if (state.needPin) {
+        // PIN with the keyboard too: digits, Backspace, Enter
+        if (/^\d$/.test(e.key)) pinKey(e.key);
+        else if (e.key === "Backspace") { pin = pin.slice(0, -1); renderPin(); }
+        else if (e.key === "Enter") submitPin();
     } else if (e.key === "Enter" && e.target.tagName === "INPUT") {
         const tab = document.querySelector(".tab:not(.hidden)");
         const btn = tab && tab.querySelector("[data-do]");
@@ -105,6 +150,8 @@ if (inGame) {
         isOpen = true;
         openedAt = Date.now();
         state = { kind, label, balance: 0, cash: 0, history: [] };
+        pin = "";
+        chosenCard = null;
         ["withdrawAmount", "depositAmount", "transferAmount", "transferTo", "transferNote"].forEach((id) => ($(id).value = ""));
         setMessage("Loading...", true);
         setBusy(false);
