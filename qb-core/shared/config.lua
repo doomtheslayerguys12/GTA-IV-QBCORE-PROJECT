@@ -631,10 +631,10 @@ QBConfig.Interview = {
     DeniedText = "Staff only - apply on JobLine and wait for an interview invitation",
     -- Who may go in: staff of this job + branch, and applicants invited to an interview (Work app)
     Entrance = { x = -10.46, y = -451.18, z = 15.41 },                    -- in front of the bank: E = go up
-    Exit     = { x = -10.96, y = -453.41, z = 15.66, heading = 180.0 },   -- where you come back down
+    Exit     = { x = 7.73, y = -457.14, z = 15.41, heading = 94.4 },      -- where you come back out
     Room = {
-        x = -2.36, y = -458.64, z = 24.97,   -- centre of the room inside the building (saved with /roomedit)
-        heading = 0.0,                       -- turn of the room (the Blender model uses the same)
+        x = -2.357, y = -458.640, z = 24.966, -- centre of the room inside the building (saved with /roomedit)
+        heading = 0.035,                     -- turn of the room (the Blender model uses the same)
         width = 7.0, length = 7.0,           -- metres along x / y (inside, same as the Blender room)
         height = 3.8,
     },
@@ -656,19 +656,20 @@ QBConfig.Interview = {
         { x = 0.0, y = 1.5, z = 3.4, r = 255, g = 245, b = 225, range = 6.0, intensity = 2.0, spot = 55 },   -- over the desk
     },
     Furniture = {
-        { model = "CJ_SWANK_DESK_1",     x = 0.0,  y = 1.5,  z = 0.0,  h = 180 }, -- manager's desk
-        { model = "GB_OFFICEch01",       x = 0.0,  y = 2.6,  z = 0.0,  h = 180 }, -- manager's chair
-        { model = "CJ_NEW_LAW_CHAIR1",   x = -0.6, y = 0.3,  z = 0.0,  h = 0 },   -- applicant chairs
-        { model = "CJ_NEW_LAW_CHAIR1",   x = 0.6,  y = 0.3,  z = 0.0,  h = 0 },
-        { model = "CJ_bank_mon",         x = 0.9,  y = 1.6,  z = 0.8,  h = 180 }, -- computer on the desk
-        { model = "BM_keyboard1",        x = 0.9,  y = 1.3,  z = 0.8,  h = 180 },
-        { model = "GB_filing01",         x = 3.1,  y = 3.1,  z = 0.0,  h = 180 }, -- filing cabinets
-        { model = "CJ_FILEING_CAB_2",    x = 2.4,  y = 3.1,  z = 0.0,  h = 180 },
-        { model = "GB_waterdispenser01", x = -3.1, y = 3.1,  z = 0.0,  h = 180 },
-        { model = "CJ_INT_PLANT_1",      x = -3.0, y = -3.0, z = 0.0,  h = 0 },   -- plants by the door
-        { model = "CJ_INT_PLANT_2",      x = 3.0,  y = -3.0, z = 0.0,  h = 0 },
-        { model = "GB_POL_notboard01",   x = -3.4, y = 0.5,  z = 1.0,  h = 90 },  -- notice board (west wall)
-        { model = "GB_POL_clock01",      x = 0.0,  y = 3.45, z = 2.6,  h = 180 }, -- clock (north wall)
+        -- (as arranged in game with /furnedit and saved on 2027-01-01)
+        { model = "CJ_SWANK_DESK_1",     x = 0.0,  y = 1.54, z = 0.0, h = 178.6 }, -- manager's desk
+        { model = "GB_OFFICEch01",       x = 0.0,  y = 2.6,  z = 0.0, h = 356.0 }, -- manager's chair
+        { model = "CJ_NEW_LAW_CHAIR1",   x = -0.6, y = 0.3,  z = 0.0, h = 177.2 }, -- applicant chairs
+        { model = "CJ_NEW_LAW_CHAIR1",   x = 0.6,  y = 0.3,  z = 0.0, h = 177.9 },
+        { model = "CJ_bank_mon",         x = 0.9,  y = 1.6,  z = 0.8, h = 180 },   -- computer on the desk
+        { model = "BM_keyboard1",        x = 0.9,  y = 1.3,  z = 0.8, h = 180 },
+        { model = "GB_filing01",         x = 3.1,  y = 3.1,  z = 0.0, h = 180 },   -- filing cabinets
+        { model = "CJ_FILEING_CAB_2",    x = 2.4,  y = 3.1,  z = 0.0, h = 180 },
+        { model = "GB_waterdispenser01", x = -3.1, y = 3.1,  z = 0.0, h = 180 },
+        { model = "CJ_INT_PLANT_1",      x = -3.0, y = -3.0, z = 0.0, h = 0 },     -- plants by the door
+        { model = "CJ_INT_PLANT_2",      x = 3.0,  y = -3.0, z = 0.0, h = 0 },
+        { model = "GB_POL_notboard01",   x = -3.4, y = 0.5,  z = 1.0, h = 90 },    -- notice board (west wall)
+        { model = "GB_POL_clock01",      x = 0.0,  y = 3.45, z = 2.6, h = 180 },   -- clock (north wall)
     },
     UseKey = 18,                             -- E
 }
@@ -681,11 +682,11 @@ QBConfig.BossOffice = {
     Job = "bank", Branch = 0,
     Roles = { boss = true },      -- only the bank boss (and admins)
     DeniedText = "Only the bank manager can go in",
-    -- The door in the bank (staff area): E = into the office. Set it with /pos where the door should be.
-    Entrance = nil,               -- e.g. { x = -20.0, y = -480.0, z = 10.5 }
-    Exit = nil,                   -- where you come back out (nil = at the Entrance)
+    -- The door: E = into the office (only the boss gets in). Leaving brings you back to Exit.
+    Entrance = { x = -1.44, y = -455.05, z = 15.41 },                    -- in front of the bank: E = into the office
+    Exit = { x = -1.44, y = -455.05, z = 15.41, heading = 23.1 },        -- where you come back out
     Room = {
-        x = -2.36, y = -458.64, z = 31.00,   -- placeholder: place it with /roomedit boss here
+        x = -7.974, y = -468.314, z = 26.912, -- centre of the office inside the building (saved with /roomedit boss)
         heading = 0.0,
         width = 12.0, length = 7.0,          -- inside, same as the Blender room
         height = 3.6,
@@ -700,14 +701,15 @@ QBConfig.BossOffice = {
     },
     -- Manager's desk at the east end, CCTV desk at the west end (by the door). Arrange with /furnedit boss.
     Furniture = {
-        { model = "CJ_SWANK_DESK_1",     x = 3.5,  y = 0.0,  z = 0.0, h = 90 },
-        { model = "GB_OFFICEch01",       x = 4.7,  y = 0.0,  z = 0.0, h = 90 },
-        { model = "CJ_NEW_LAW_CHAIR1",   x = 2.2,  y = -0.6, z = 0.0, h = 270 },
-        { model = "CJ_NEW_LAW_CHAIR1",   x = 2.2,  y = 0.6,  z = 0.0, h = 270 },
+        -- (as arranged in game with /furnedit boss and saved on 2027-01-01)
+        { model = "CJ_SWANK_DESK_1",     x = 3.5,  y = 0.0,  z = 0.0, h = 90 },    -- manager's desk
+        { model = "GB_OFFICEch01",       x = 4.7,  y = 0.0,  z = 0.0, h = 265.9 }, -- manager's chair
+        { model = "CJ_NEW_LAW_CHAIR1",   x = 2.2,  y = -0.6, z = 0.0, h = 94.1 },  -- guest chairs
+        { model = "CJ_NEW_LAW_CHAIR1",   x = 2.2,  y = 0.6,  z = 0.0, h = 92.9 },
         { model = "CJ_bank_mon",         x = 3.6,  y = 0.8,  z = 0.8, h = 90 },
-        { model = "GB_POL_desk01",       x = -5.4, y = 2.4,  z = 0.0, h = 0 },    -- CCTV desk
-        { model = "BM_cctv_unit02",      x = -5.4, y = 2.6,  z = 0.9, h = 0 },    -- 4 CCTV screens
-        { model = "BM_officechair",      x = -5.4, y = 1.6,  z = 0.0, h = 0 },
+        { model = "GB_POL_desk01",       x = -5.4, y = 2.4,  z = 0.0, h = 0 },     -- CCTV desk
+        { model = "BM_cctv_unit02",      x = -5.4, y = 2.6,  z = 0.9, h = 0 },     -- 4 CCTV screens
+        { model = "BM_officechair",      x = -5.4, y = 1.6,  z = 0.0, h = 173.1 },
         { model = "GB_filing01",         x = 5.6,  y = 3.1,  z = 0.0, h = 180 },
         { model = "CJ_FILEING_CAB_2",    x = 4.9,  y = 3.1,  z = 0.0, h = 180 },
         { model = "GB_waterdispenser01", x = 5.6,  y = -3.0, z = 0.0, h = 0 },

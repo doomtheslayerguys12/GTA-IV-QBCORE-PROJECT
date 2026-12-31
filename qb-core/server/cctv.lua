@@ -46,7 +46,7 @@ Events.Subscribe("qb-core:server:cctvAdd", function(name, x, y, z, rx, rz, fov)
     local p = QBCore.Players[src]
     if not p then return end
     if not QBCore.IsAdmin(src) then return notify(src, "Only admins can add CCTV cameras") end
-    if #cameras >= 16 then return notify(src, "16 cameras at most - remove one with /cctvdel") end
+    if #cameras >= 24 then return notify(src, "24 cameras at most - remove one with /cctvdel") end
     name = tostring(name or ""):gsub("[^%w%s%-_]", ""):sub(1, 24)
     if name == "" then name = "Camera " .. (#cameras + 1) end
     cameras[#cameras + 1] = {
@@ -66,10 +66,59 @@ Events.Subscribe("qb-core:server:cctvDel", function(index)
     local p = QBCore.Players[src]
     if not p then return end
     if not QBCore.IsAdmin(src) then return notify(src, "Only admins can remove CCTV cameras") end
+    if index == "all" then
+        cameras = {}
+        save(p.username)
+        notify(src, "All CCTV cameras removed")
+        return sendAll()
+    end
     index = math.floor(tonumber(index) or 0)
     if not cameras[index] then return notify(src, "No camera " .. index .. " (see /cctvlist)") end
     local removed = table.remove(cameras, index)
     save(p.username)
     notify(src, "CCTV camera removed: " .. removed.name)
+    sendAll()
+end, true)
+
+-- /cctvscan: the client found the bank's own camera models and sends them all at once
+Events.Subscribe("qb-core:server:cctvAddMany", function(json)
+    local src = Events.GetSource()
+    local p = QBCore.Players[src]
+    if not p then return end
+    if not QBCore.IsAdmin(src) then return notify(src, "Only admins can add CCTV cameras") end
+    if type(json) ~= "string" or #json > 8000 then return end
+    local list = JSON.Decode(json)
+    if type(list) ~= "table" then return end
+    local added = 0
+    for _, c in ipairs(list) do
+        if #cameras >= 24 then break end
+        if type(c) == "table" then
+            cameras[#cameras + 1] = {
+                name = tostring(c.name or ("Camera " .. (#cameras + 1))):gsub("[^%w%s%-_]", ""):sub(1, 24),
+                x = num(c.x, -5000, 5000, 0), y = num(c.y, -5000, 5000, 0), z = num(c.z, -200, 2000, 0),
+                rx = num(c.rx, -89, 89, -25), rz = num(c.rz, -360, 360, 0), fov = num(c.fov, 20, 100, 70),
+            }
+            added = added + 1
+        end
+    end
+    save(p.username)
+    QBCore.Log(("%s added %d CCTV cameras with /cctvscan"):format(p.username, added))
+    notify(src, ("%d CCTV cameras added (%d in total)"):format(added, #cameras))
+    sendAll()
+end, true)
+
+-- the view of one camera was adjusted in the viewer (turn / tilt / zoom) and saved
+Events.Subscribe("qb-core:server:cctvUpdate", function(index, rx, rz, fov)
+    local src = Events.GetSource()
+    local p = QBCore.Players[src]
+    if not p then return end
+    if not QBCore.IsAdmin(src) then return notify(src, "Only admins can save camera views") end
+    local c = cameras[math.floor(tonumber(index) or 0)]
+    if not c then return end
+    c.rx = num(rx, -89, 89, c.rx)
+    c.rz = num(rz, -360, 360, c.rz)
+    c.fov = num(fov, 20, 100, c.fov)
+    save(p.username)
+    notify(src, "Camera view saved: " .. c.name)
     sendAll()
 end, true)

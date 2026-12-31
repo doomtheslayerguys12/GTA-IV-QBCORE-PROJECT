@@ -2,14 +2,16 @@
 --   Left / Right  switch camera        E or Backspace   stop watching
 -- Admin commands:
 --   /cctvadd NAME   adds a camera that sees what your game camera sees now (stand / look, then type it)
---   /cctvlist       lists the cameras          /cctvdel NUMBER   removes one
+--   /cctvscan       adds the bank's own 20 security cameras (from the game data, works anywhere)
+--   /cctvlist       lists the cameras          /cctvdel NUMBER   removes one  (/cctvdel all = every one)
+-- While watching: A/D turn, W/S tilt, Z/X zoom, Enter saves that view (admins)
 -- Cameras: server/cctv.lua (world_settings "cctv_cameras"). Desk spot: QBConfig.BossOffice.CCTV.Station.
 
 local Cfg = (QBConfig.BossOffice or {}).CCTV
 if not Cfg then return end
 
 local KEY_USE = 18 -- E
-local K = { LEFT = 203, RIGHT = 205, BACK = 14 }
+local K = { LEFT = 203, RIGHT = 205, BACK = 14, ENTER = 28, A = 30, D = 32, W = 17, S = 31, Z = 44, X = 45 }
 local cameras = {}
 local watching = false
 
@@ -59,15 +61,35 @@ local function watch()
         Game.DisplayRadar(false)
         Game.DoScreenFadeIn(200)
 
+        local last = Game.GetGameTimer()
         while watching do
             Thread.Pause(0)
             local c = cameras[index]
             if not c then break end
+            local now = Game.GetGameTimer()
+            local dt = math.min(0.1, (now - last) / 1000)
+            last = now
             local t = os.date("%d/%m/%Y  %H:%M:%S")
-            hint(("CCTV  CAM %d/%d  %s      %s      REC     Left/Right: camera   E: stop"):format(index, #cameras, c.name or "", t), 100)
+            hint(("CCTV  CAM %d/%d  %s   %s   REC    Left/Right: camera   A/D W/S Z/X: aim   Enter: save view   E: stop")
+                :format(index, #cameras, c.name or "", t), 100)
             if canUseKeys() then
                 if Game.IsGameKeyboardKeyJustPressed(K.RIGHT) then index = index % #cameras + 1; show(index) end
                 if Game.IsGameKeyboardKeyJustPressed(K.LEFT) then index = (index - 2) % #cameras + 1; show(index) end
+                -- aim the camera (A/D turn, W/S tilt, Z/X zoom); Enter saves it for everyone (admins)
+                local changed = false
+                if Game.IsGameKeyboardKeyPressed(K.A) then c.rz = (c.rz or 0) + 40 * dt; changed = true end
+                if Game.IsGameKeyboardKeyPressed(K.D) then c.rz = (c.rz or 0) - 40 * dt; changed = true end
+                if Game.IsGameKeyboardKeyPressed(K.W) then c.rx = math.min(30, (c.rx or -20) + 30 * dt); changed = true end
+                if Game.IsGameKeyboardKeyPressed(K.S) then c.rx = math.max(-89, (c.rx or -20) - 30 * dt); changed = true end
+                if Game.IsGameKeyboardKeyPressed(K.Z) then c.fov = math.max(20, (c.fov or 60) - 25 * dt); changed = true end
+                if Game.IsGameKeyboardKeyPressed(K.X) then c.fov = math.min(100, (c.fov or 60) + 25 * dt); changed = true end
+                if changed then
+                    Game.SetCamRot(cam, c.rx, 0.0, c.rz)
+                    pcall(Game.SetCamFov, cam, c.fov)
+                end
+                if Game.IsGameKeyboardKeyJustPressed(K.ENTER) then
+                    Events.CallRemote("qb-core:server:cctvUpdate", { index, c.rx, c.rz, c.fov })
+                end
                 if Game.IsGameKeyboardKeyJustPressed(KEY_USE) or Game.IsGameKeyboardKeyJustPressed(K.BACK) then
                     watching = false
                 end
@@ -137,7 +159,49 @@ Events.Subscribe("chatCommand", function(message)
         end
         Events.CallRemote("qb-core:server:cctvAdd", { rest or "", x, y, z, rx or -15.0, rz or 0.0, fov or 60.0 })
     elseif cmd == "cctvdel" then
-        Events.CallRemote("qb-core:server:cctvDel", { tonumber(rest) or 0 })
+        Events.CallRemote("qb-core:server:cctvDel", { rest == "all" and "all" or (tonumber(rest) or 0) })
+    elseif cmd == "cctvscan" then
+        -- the bank's 20 security cameras, worked out from the game's own data (no need to be there):
+        -- each one's offset inside the bank interior (public_2.ide, interior "Bank3") + where the interior
+        -- stands in the world (manhat01_strbig0.wpl: -13.012, -469.463, 14.407, not turned)
+        local O = { x = -13.0122, y = -469.4634, z = 14.4072 }
+        local BANK_CAMS = { -- { x, y, z, quaternion z, quaternion w } inside the interior
+            { -3.9541, -6.69077, 4.38513, -1, 0 },          { 8.09766, 14.5548, 4.42576, 0, -1 },
+            { -10.4839, 9.62551, 4.44554, -0.707107, -0.707107 }, { 0.681152, 13.9286, 5.68012, 0, -1 },
+            { -8.17603, -7.5903, 5.66569, -0.906308, -0.422618 }, { 12.0977, -7.97232, 5.62917, 0.819152, -0.573576 },
+            { 14.2144, 7.49646, 3.95678, 0.707107, -0.707107 },   { 14.1663, 11.283, 5.6237, 0.573577, -0.819152 },
+            { 13.9221, 2.78434, 5.63624, 0.707107, -0.707107 },   { -12.5566, 1.67372, 6.47654, 0, -1 },
+            { -12.9517, 10.9838, 3.03591, 0, -1 },          { -12.9517, -4.88326, 3.03591, -1, 0 },
+            { 20.2998, 1.78093, 3.65448, 0.707107, -0.707107 },   { 15.619, 6.23063, 3.52569, 0, -1 },
+            { 17.0857, -5.78682, -1.11281, -1, 0 },         { 11.0967, -6.25459, -2.55214, -0.843391, -0.5373 },
+            { -1.44653, -5.6147, -1.93418, -0.843391, -0.5373 },  { -8.78491, -8.01509, -3.0409, -0.707107, -0.707107 },
+            { -3.30798, -2.47799, -3.0409, 0.70696, -0.707253 },  { 10.3458, -2.97286, -3.0409, 0.706959, -0.707254 },
+        }
+        local found = {}
+        local counts = { Lobby = 0, Hall = 0, Vault = 0 }
+        for _, c in ipairs(BANK_CAMS) do
+            local x, y, z = O.x + c[1], O.y + c[2], O.z + c[3]
+            local dup = false
+            for _, e in ipairs(cameras) do
+                if (e.x - x) ^ 2 + (e.y - y) ^ 2 + (e.z - z) ^ 2 < 1.5 * 1.5 then dup = true end
+            end
+            if not dup then
+                local atan2 = math.atan2 or math.atan -- (Lua 5.1 / 5.3+)
+                local heading = math.deg(2 * atan2(c[4], c[5])) % 360 -- the camera's turn
+                local area = c[3] < 0 and "Vault" or (c[3] < 4.2 and "Hall" or "Lobby")
+                counts[area] = counts[area] + 1
+                local rad = math.rad(heading)
+                found[#found + 1] = {
+                    name = area .. " " .. counts[area],
+                    -- the view starts just in front of / below the camera body
+                    x = x - math.sin(rad) * 0.2, y = y + math.cos(rad) * 0.2, z = z - 0.2,
+                    rx = -25.0, rz = heading, fov = 70.0,
+                }
+            end
+        end
+        if #found == 0 then return Chat.AddMessage("CCTV: all bank cameras are already added (/cctvlist)") end
+        Events.CallRemote("qb-core:server:cctvAddMany", { JSON.Encode(found) })
+        Chat.AddMessage(("CCTV: %d bank cameras added - watch them at the CCTV desk and aim each with A/D W/S Z/X, Enter saves"):format(#found))
     elseif cmd == "cctvlist" then
         if #cameras == 0 then return Chat.AddMessage("No CCTV cameras yet (/cctvadd NAME)") end
         for i, c in ipairs(cameras) do
