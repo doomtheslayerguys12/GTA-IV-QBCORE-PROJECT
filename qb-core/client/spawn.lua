@@ -46,7 +46,7 @@ end
 
 local function closeSpawnUI()
     if spawnUI then
-        WebUI.Destroy(spawnUI)
+        QBCore.DestroyUI(spawnUI)
         spawnUI = nil
     end
 end
@@ -106,8 +106,10 @@ function QBCore.OpenSpawnSelector()
     end
     previewLocation(list[1] and list[1].index or 1)
 
-    spawnUI = WebUI.Create("resource://qb-core/html/spawn/index.html", 1920, 1080, true)
+    Thread.Pause(100) -- let a page closed just before (login / creator) finish closing
+    spawnUI = QBCore.CreateUI("resource://qb-core/html/spawn/index.html")
     WebUI.SetFocus(spawnUI)
+    QBCore.WaitUIReady(spawnUI) -- the list was sometimes sent before the page had loaded
     WebUI.CallEvent(spawnUI, "setLocations", {
         JSON.Encode(list),
         (character.firstname or "") .. " " .. (character.lastname or ""),

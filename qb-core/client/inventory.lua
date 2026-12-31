@@ -96,7 +96,7 @@ end
 
 Events.Subscribe("qb-core:client:playerSpawned", function()
     if ui then return end
-    ui = WebUI.Create("resource://qb-core/html/inventory/index.html", 1920, 1080, true)
+    ui = QBCore.CreateUI("resource://qb-core/html/inventory/index.html")
     WebUI.SetVisible(ui, false)
     WebUI.CallEvent(ui, "init", { JSON.Encode(QBCore.Config.Items) })
     Game.RemoveAllCharWeapons(myPed()) -- weapons only come from the inventory

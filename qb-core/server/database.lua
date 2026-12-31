@@ -61,6 +61,9 @@ if QBCore.DB.Connected then
     addColumnIfMissing("characters", "phone_number", "TEXT")
     addColumnIfMissing("characters", "email", "TEXT")
 
+    -- Scoreboard level: minutes played with this character (server/scoreboard.lua)
+    addColumnIfMissing("characters", "playtime", "INTEGER NOT NULL DEFAULT 0")
+
     Database.Execute([[
         CREATE TABLE IF NOT EXISTS phone_contacts (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -252,6 +255,42 @@ if QBCore.DB.Connected then
     ]], {})
     Database.Execute("CREATE INDEX IF NOT EXISTS idx_safe_boxes_owner ON safe_boxes(owner)", {})
 
+    -- Bank branches (QBConfig.Money.Branches): staff work at one branch, a safe deposit box is in one branch.
+    -- Everything that existed before belongs to branch 0 (the Algonquin bank).
+    addColumnIfMissing("job_members", "branch", "INTEGER NOT NULL DEFAULT 0")
+    -- Personal work e-mail (e.g. john.smith@branch1.bankofliberty.lc), freed when fired / quitting
+    addColumnIfMissing("job_members", "work_email", "TEXT")
+
+    -- Job applications from JobLine (server/portal.lua): the branch manager handles them in the Work app
+    Database.Execute([[
+        CREATE TABLE IF NOT EXISTS job_applications (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            job        TEXT    NOT NULL,
+            branch     INTEGER NOT NULL DEFAULT 0,
+            citizenid  TEXT    NOT NULL,
+            name       TEXT    NOT NULL,
+            role       TEXT    NOT NULL,
+            email      TEXT    NOT NULL,
+            phone      TEXT,
+            username   TEXT,
+            reason     TEXT    NOT NULL,
+            status     TEXT    NOT NULL DEFAULT 'new',
+            created_at INTEGER NOT NULL
+        )
+    ]], {})
+    Database.Execute("CREATE INDEX IF NOT EXISTS idx_job_applications ON job_applications(job, branch)", {})
+
+    -- Things admins place in game (e.g. the interview room via /roomedit): one JSON value per key
+    Database.Execute([[
+        CREATE TABLE IF NOT EXISTS world_settings (
+            key        TEXT PRIMARY KEY,
+            data       TEXT NOT NULL,
+            updated_by TEXT,
+            updated_at INTEGER
+        )
+    ]], {})
+    addColumnIfMissing("safe_boxes", "branch", "INTEGER NOT NULL DEFAULT 0")
+
     -- Work uniforms per job and gender (designed in game by the boss with /uniform)
     Database.Execute([[
         CREATE TABLE IF NOT EXISTS job_uniforms (
@@ -285,6 +324,16 @@ if QBCore.DB.Connected then
             z          REAL    NOT NULL,
             created_by TEXT    NOT NULL,
             created_at INTEGER NOT NULL
+        )
+    ]], {})
+
+    -- Bag positions on the character (set in game with /bagedit), one row per bag model
+    Database.Execute([[
+        CREATE TABLE IF NOT EXISTS bag_positions (
+            model      TEXT    PRIMARY KEY,
+            data       TEXT    NOT NULL,
+            updated_by TEXT    NOT NULL,
+            updated_at INTEGER NOT NULL
         )
     ]], {})
 end

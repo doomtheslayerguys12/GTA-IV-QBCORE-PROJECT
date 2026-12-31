@@ -178,7 +178,7 @@ local function startVoice()
     if started or not Cfg.Enabled then return end
     started = true
 
-    hud = WebUI.Create("resource://qb-core/html/voice/index.html", 1920, 1080, true)
+    hud = QBCore.CreateUI("resource://qb-core/html/voice/index.html")
     -- no SetFocus: the overlay must never take the mouse/keyboard
     WebUI.CallEvent(hud, "init", { JSON.Encode({
         myId = Player.GetServerID(Game.GetPlayerId()),

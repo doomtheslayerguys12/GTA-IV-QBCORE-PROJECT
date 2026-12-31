@@ -11,7 +11,12 @@ local Box = Cfg.SafeDeposit
 local Keypads = QBCore.Config.Heist.Lockers
 local Bank = QBCore.BankCounter
 
-local seats = {}       -- [seat] = { src, logged = bool }
+-- Seats are "branch seats": branch * 100 + seat number (seat 3 in branch 2 = 203), so every branch
+-- has its own desks, windows and requests. Clients send the seat number + their real position.
+local function seatIdx(k) return k % 100 end
+local function seatBranch(k) return math.floor(k / 100) end
+
+local seats = {}       -- [branch seat] = { src, logged = bool }
 local seatOf = {}      -- [src] = seat
 local requests = {}    -- [seat] = { customer = src, kind, amount, to, note, messages = {}, created }
 local customerAt = {}  -- [customer src] = seat
@@ -104,10 +109,10 @@ local function sendTerminal(seat, message)
     local s = seats[seat]
     if not s or not Player.IsConnected(s.src) then return end
     local p = QBCore.Players[s.src]
-    local cfg = Cfg.Seats[seat]
+    local cfg = Cfg.Seats[seatIdx(seat)]
     local r = requests[seat]
     Events.CallRemote("qb-core:client:bwTerminal", s.src, { JSON.Encode({
-        seat = seat,
+        seat = seatIdx(seat),
         kind = cfg.kind,
         logged = s.logged == true,
         name = p and p.character and fullName(p) or "",
@@ -134,7 +139,7 @@ local function sendCounter(customer, message, ok)
     local r = requests[seat]
     local mine = r and r.customer == customer and r or nil
     Events.CallRemote("qb-core:client:bwCounter", customer, { JSON.Encode({
-        seat = seat,
+        seat = seatIdx(seat),
         staff = staffP and staffP.character and fullName(staffP) or nil,
         role = staffP and roleLabel(roleOf(s.src)) or nil,
         services = staffP and servicesFor(roleOf(s.src), customer) or {},
@@ -174,22 +179,40 @@ local function leaveSeat(src)
         if at == seat then sendCounter(c) end
     end
     -- standing up does NOT end the shift (uniform stays on, e.g. to escort a customer);
-    -- "Log out" on the computer or /duty ends it
+    -- only /duty ends it ("Log out" on the computer only logs out of the computer)
 end
 
-Events.Subscribe("qb-core:server:bwSit", function(seat, x, y, z)
+-- which branch a real position is in, and the same spot in branch 0
+local function where(x, y, z)
+    if type(x) ~= "number" or type(y) ~= "number" or type(z) ~= "number" then return 0, x, y, z end
+    local b, vz = QBCore.ToVirtual(x, y, z)
+    return b, x, y, vz
+end
+
+-- does this player work at this branch?
+local function worksAt(src, branch)
+    local job, _, b = QBCore.GetJob(src)
+    return job == Cfg.Job and (b or 0) == branch
+end
+
+Events.Subscribe("qb-core:server:bwSit", function(seatNo, rx, ry, rz)
     local src = Events.GetSource()
     local p = spawned(src)
-    seat = toInt(seat)
-    local cfg = seat and Cfg.Seats[seat]
+    seatNo = toInt(seatNo)
+    local cfg = seatNo and Cfg.Seats[seatNo]
     if not p or not cfg then return end
+    local b, x, y, z = where(rx, ry, rz)
+    local seat = b * 100 + seatNo
     if not roleOf(src) then return notify(src, "Only bank staff can use this computer") end
+    if not worksAt(src, b) then return notify(src, "You don't work at this branch") end
+    local roleCfg = QBCore.Config.Jobs.List[Cfg.Job].roles[roleOf(src)]
+    if roleCfg and roleCfg.noDesk then return notify(src, roleCfg.label .. "s don't work at the computers") end
     if seatOf[src] then return notify(src, "You are already sitting") end
     if seats[seat] then return notify(src, "Someone is already sitting there") end
     if not near(cfg, x, y, z, Cfg.SeatRange) then return notify(src, "Get closer to the chair") end
     seats[seat] = { src = src, logged = false }
     seatOf[src] = seat
-    Events.CallRemote("qb-core:client:bwSat", src, { seat })
+    Events.CallRemote("qb-core:client:bwSat", src, { seatNo })
     sendTerminal(seat)
 end, true)
 
@@ -206,9 +229,12 @@ Events.Subscribe("qb-core:server:bwLogin", function()
     if not p or not seat then return end
     local own = false
     for _, b in ipairs(QBCore.FindItems(src, "company_id")) do
-        if type(b.info) == "table" and b.info.citizenid == p.character.citizenid and b.info.job == Cfg.Job then own = true end
+        if type(b.info) == "table" and b.info.citizenid == p.character.citizenid and b.info.job == Cfg.Job
+                and (tonumber(b.info.branch) or 0) == seatBranch(seat) then own = true end
     end
-    if not own or not roleOf(src) then return sendTerminal(seat, "Login failed: insert your own Company ID") end
+    if not own or not roleOf(src) or not worksAt(src, seatBranch(seat)) then
+        return sendTerminal(seat, "Login failed: insert your own Company ID")
+    end
     seats[seat].logged = true
     if QBCore.SetDuty then QBCore.SetDuty(src, true) end
     sendTerminal(seat, "Welcome, " .. fullName(p))
@@ -223,7 +249,7 @@ Events.Subscribe("qb-core:server:bwLogout", function()
     if not seat then return end
     seats[seat].logged = false
     endRequest(seat, "The employee logged out")
-    if QBCore.SetDuty then QBCore.SetDuty(src, false) end
+    -- logging out of the computer does NOT end the shift: you stay on duty in uniform (/duty ends it)
     sendTerminal(seat)
     for c, at in pairs(customerAt) do
         if at == seat then sendCounter(c) end
@@ -234,12 +260,14 @@ end, true)
 -- Counter (customer side)
 ---------------------------------------------------------------------------
 
-Events.Subscribe("qb-core:server:bwCounterOpen", function(seat, x, y, z)
+Events.Subscribe("qb-core:server:bwCounterOpen", function(seatNo, rx, ry, rz)
     local src = Events.GetSource()
-    seat = toInt(seat)
-    local cfg = seat and Cfg.Seats[seat]
+    seatNo = toInt(seatNo)
+    local cfg = seatNo and Cfg.Seats[seatNo]
     if not spawned(src) or not cfg or not cfg.customer then return end
+    local b, x, y, z = where(rx, ry, rz)
     if not near(cfg.customer, x, y, z, Cfg.CustomerRange) then return notify(src, "Stand at the window") end
+    local seat = b * 100 + seatNo
     customerAt[src] = seat
     sendCounter(src)
 end, true)
@@ -406,11 +434,12 @@ office.investments = function()
     return { price = QBCore.Invest.Price(), list = list, history = QBCore.Invest.History(24) }
 end
 
-office.boxes = function()
+office.boxes = function(_, branch)
+    -- only the boxes kept in this branch
     return Database.Select([[
         SELECT b.id, b.owner, b.size, b.paid_until, c.firstname, c.lastname
-        FROM safe_boxes b LEFT JOIN characters c ON c.citizenid = b.owner ORDER BY b.id
-    ]], {})
+        FROM safe_boxes b LEFT JOIN characters c ON c.citizenid = b.owner WHERE b.branch = ? ORDER BY b.id
+    ]], { branch or 0 })
 end
 
 Events.Subscribe("qb-core:server:bwTerminal", function(action, json)
@@ -424,8 +453,8 @@ Events.Subscribe("qb-core:server:bwTerminal", function(action, json)
 
     -- back office searches (office seats, or the boss anywhere)
     if office[action] then
-        if Cfg.Seats[seat].kind ~= "office" and role ~= "boss" then return end
-        local ok, rows = pcall(office[action], d)
+        if Cfg.Seats[seatIdx(seat)].kind ~= "office" and role ~= "boss" then return end
+        local ok, rows = pcall(office[action], d, seatBranch(seat))
         Events.CallRemote("qb-core:client:bwOffice", src, { action, JSON.Encode(ok and rows or {}) })
         return
     end
@@ -515,6 +544,7 @@ local function loadBox(id)
     local ok, list = pcall(JSON.Decode, row.items or "[]")
     boxes[id] = {
         id = id, owner = row.owner, size = row.size, pass_hash = row.pass_hash, salt = row.salt,
+        branch = tonumber(row.branch) or 0,
         paid_until = toInt(row.paid_until) or 0,
         items = QBCore.ItemsFromList(ok and list or {}, size.slots),
     }
@@ -536,9 +566,13 @@ local function validPassword(pass)
     return type(pass) == "string" and #pass >= 4 and #pass <= 16
 end
 
-local function keypadNear(index, x, y, z)
+-- the keypad you stand at (and the branch it is in)
+local function keypadNear(index, rx, ry, rz)
     local k = index and Keypads[index]
-    return k and near(k, x, y, z, Box.KeypadRange) and k or nil
+    if not k then return nil end
+    local b, x, y, z = where(rx, ry, rz)
+    if not near(k, x, y, z, Box.KeypadRange) then return nil end
+    return k, b
 end
 
 local function money(n) return Bank.money(n) end
@@ -591,7 +625,7 @@ Events.Subscribe("qb-core:server:bwBoxRent", function(index, size, pass, x, y, z
     local src = Events.GetSource()
     local p = spawned(src)
     if not p then return end
-    local k = keypadNear(toInt(index), x, y, z)
+    local k, branch = keypadNear(toInt(index), x, y, z)
     if not k then return notify(src, "Stand at the keypad") end
     if not QBCore.HasAccount(src) then return notify(src, QBCore.NoAccountText) end
     local s = Box.Sizes[size]
@@ -603,8 +637,9 @@ Events.Subscribe("qb-core:server:bwBoxRent", function(index, size, pass, x, y, z
 
     local salt = QBCore.GenerateSalt(16)
     local id = Database.Insert([[
-        INSERT INTO safe_boxes (owner, size, pass_hash, salt, items, paid_until, created_at) VALUES (?, ?, ?, ?, '[]', 0, ?)
-    ]], { p.character.citizenid, size, QBCore.HashPassword(pass, salt), salt, os.time() })
+        INSERT INTO safe_boxes (owner, size, pass_hash, salt, items, paid_until, created_at, branch)
+        VALUES (?, ?, ?, ?, '[]', 0, ?, ?)
+    ]], { p.character.citizenid, size, QBCore.HashPassword(pass, salt), salt, os.time(), branch or 0 })
     id = toInt(id)
     local b = id and loadBox(id)
     if not b or not chargeRent(b) then
@@ -613,7 +648,8 @@ Events.Subscribe("qb-core:server:bwBoxRent", function(index, size, pass, x, y, z
         return notify(src, "Could not rent the box")
     end
     Events.CallRemote("qb-core:client:bwBoxRented", src, { id, s.label })
-    notify(src, ("You rented safe deposit box #%d (%s). Remember your password!"):format(id, s.label))
+    notify(src, ("You rented safe deposit box #%d (%s) at the %s. Remember your password!"):format(id, s.label,
+        QBCore.Branch(branch or 0).name or "bank"))
     QBCore.Log(("Safe deposit: %s rented box #%d (%s)"):format(fullName(p), id, size))
 end, true)
 
@@ -622,7 +658,7 @@ Events.Subscribe("qb-core:server:bwBoxOpen", function(index, number, pass, x, y,
     local p = spawned(src)
     if not p then return end
     index = toInt(index)
-    local k = keypadNear(index, x, y, z)
+    local k, branch = keypadNear(index, x, y, z)
     if not k then return notify(src, "Stand at the keypad") end
     local w = wrongTries[src]
     if w and w.untilTime and os.time() < w.untilTime then return notify(src, "Keypad locked - try again later") end
@@ -641,6 +677,9 @@ Events.Subscribe("qb-core:server:bwBoxOpen", function(index, number, pass, x, y,
         return
     end
     wrongTries[src] = nil
+    if (b.branch or 0) ~= (branch or 0) then
+        return notify(src, ("Box #%d is kept at the %s"):format(b.id, QBCore.Branch(b.branch or 0).name or "another branch"))
+    end
     local lockedBy = QBCore.Loans and QBCore.Loans.BoxLock(b.id)
     if lockedBy then
         return notify(src, ("Box #%d is locked as collateral for loan #%d until it is repaid"):format(b.id, lockedBy))
@@ -654,7 +693,7 @@ Events.Subscribe("qb-core:server:bwBoxOpen", function(index, number, pass, x, y,
         id = "safebox" .. b.id,
         label = ("Safe Deposit Box #%d"):format(b.id),
         items = b.items, slots = size.slots, maxWeight = size.maxWeight,
-        x = k.x, y = k.y, z = k.z, range = 3.0,
+        x = k.x, y = k.y, z = k.z + (QBCore.Branch(branch or 0).dz or 0), range = 3.0,
         seconds = (Box.OpenMinutes or 5) * 60,
         onChange = function() saveBox(b) end,
     })

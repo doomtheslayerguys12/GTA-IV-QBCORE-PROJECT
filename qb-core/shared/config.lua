@@ -95,6 +95,48 @@ QBConfig.Phone = {
     -- Camera mode keys
     CameraShootKey = 28, -- Enter
     CameraExitKey = 14,  -- Backspace
+    CameraFlipKey = 33,  -- F: back camera <-> front camera (selfie)
+    -- Phone animations (anim.img > cellphone.wad, seen in OpenIV):
+    --   1 take out (phone opened)  2 text / browse (while open)  3 call (phone at the ear)  4 put away
+    HandAnim = {
+        enabled  = true,
+        dict     = "cellphone",
+        takeOut  = "cellphone_in",
+        hold     = "cellphone_text",   -- whole texting sequence: take out, text (looped), put away
+        textIn   = 11,                 -- cellphone_text frames 0-11: take the phone out
+        textOut  = 72,                 -- frames 11-72: texting, looped while the phone is open
+        textEnd  = 87,                 -- frames 72-87: put it away when the phone closes
+        toEar    = "cell_text_to_ear", -- from texting to the ear when a call starts
+        talk     = "cellphone_talk",   -- looped during a call (also with the phone screen closed)
+        putAway  = "cellphone_out",
+        upperBody = true,              -- upper body only, so you can walk while on a call
+        takeOutMs  = 900,              -- length of cellphone_in before the next animation starts
+        toEarMs    = 700,              -- length of cell_text_to_ear
+        putAwayMs  = 400,              -- rest of cellphone_out after the phone is put away
+        propDelay  = 300,              -- ms into cellphone_in when the phone appears in the hand
+        propHideMs = 600,              -- ms into cellphone_out when the phone goes back in the pocket
+        -- Optional phone model in the hand: "CJ_MOBILE_HAND_1" (the game's own mobile), nil = none.
+        -- bone 1232 = right hand
+        prop     = nil,
+        bone     = 1232,
+        offset   = { x = 0.0, y = 0.0, z = 0.0 },
+        rotation = { x = 0.0, y = 0.0, z = 0.0 },
+    },
+    -- Phone camera: mouse / arrow keys aim, mouse wheel / PgUp / PgDn zoom
+    Camera = {
+        Fov = 50.0,             -- starting zoom (20 = close, 70 = wide)
+        HeadHeight = 0.62,      -- metres above the character's position where the head is
+        SelfieDistance = 0.75,  -- metres from the face to the phone in selfie mode
+        -- in a car (camera starts at the head bone so it isn't stuck in the dashboard)
+        CarEyeOffset = 0.08,      -- metres above the head bone
+        CarReach = 0.12,          -- metres in front of the head (back camera)
+        CarSelfieDistance = 0.45, -- metres from the face in selfie mode
+        MouseSensitivity = 0.15,
+        -- Optional poses while holding the phone up: { dict = "...", anim = "..." } from the game's
+        -- anim.img (OpenIV). nil = no animation.
+        BackAnim = nil,
+        SelfieAnim = nil,
+    },
 }
 
 -- Inventory (items are listed in shared/items.lua)
@@ -134,6 +176,22 @@ QBConfig.Money = {
     UseKey = 18,             -- E: use a bank / ATM when standing at it
     UseRange = 1.5,          -- metres from the spot
 
+    -- Bank branches. The game has one bank interior; the addon (addons/bank-vault, manhat01_strbig0.wpl)
+    -- places copies of it straight above/below the original (dz metres; branch 1 below, 2-5 high in the sky,
+    -- because the game puts anyone teleported below z -100 back on the ground). Each bank door leads into its own
+    -- copy, and every branch has its own staff, heist, passcodes, doors and safe deposit boxes (money is shared).
+    -- door = the bank door outside (an /addbank spot); branch 0 is the real Bank of Liberty in Algonquin.
+    Branches = {
+        { id = 0, name = "Bank of Liberty - Algonquin", dz = 0 },
+        { id = 1, name = "Bank of Liberty - Branch 1",  dz = -100, door = { x = 947.58,  y = -550.50, z = 14.59 } },
+        { id = 2, name = "Bank of Liberty - Branch 2",  dz = 400,  door = { x = -249.60, y = 1369.57, z = 25.02 } },
+        { id = 3, name = "Bank of Liberty - Branch 3",  dz = 450,  door = { x = -400.81, y = 1195.94, z = 14.76 } },
+        { id = 4, name = "Bank of Liberty - Branch 4",  dz = 500,  door = { x = 50.31,   y = 1119.00, z = 14.71 } },
+        { id = 5, name = "Bank of Liberty - Branch 5",  dz = 550,  door = { x = 54.72,   y = 519.29,  z = 14.66 } },
+    },
+    -- the bank interior's area (all branches share x/y; only the height differs)
+    BranchArea = { x = -10.0, y = -470.0, radius = 45.0, minZ = 4.0, maxZ = 26.0 },
+
     -- The game has one bank interior (the Bank of Liberty, Algonquin). Every other bank door leads into it:
     -- E at the door -> inside the Bank of Liberty; walking out its front door -> back at the door you used.
     -- Bank spots closer than KeepScreenWithin metres to the interior keep the old bank screen.
@@ -141,13 +199,14 @@ QBConfig.Money = {
         enabled = true,
         entry = { x = -21.50, y = -466.00, z = 15.41, heading = 270.0 },  -- just inside, facing the counters
         -- walking out the front doors: past this line (x smaller than exitX) between minY and maxY
-        exit = { exitX = -29.2, minY = -472.0, maxY = -461.0, minZ = 12.0, maxZ = 19.0 },
+        exit = { exitX = -29.2, minY = -472.0, maxY = -461.0, minZ = 12.0, maxZ = 19.0,
+                 copyExitX = -24.3 },  -- in the copies (no entrance floor): already at the inner doors
         KeepScreenWithin = 80.0,
     },
 
     -- Map icons (GTA IV blip sprite / colour numbers; sprite nil = default icon)
-    BankBlip = { sprite = nil, colour = 2, scale = 0.9 },
-    ATMBlip  = { sprite = nil, colour = 2, scale = 0.6 },
+    BankBlip = { sprite = 78, colour = 2, scale = 0.9 },  -- 78 = green "$" (the game calls it "Deal" in the map legend)
+    ATMBlip  = { sprite = 78, colour = 2, scale = 0.6 },
 
     -- Bank and ATM locations are kept in the database (table money_spots), placed in game by admins:
     --   /addbank <name>  bank door: deposit, withdraw, transfer, history
@@ -193,6 +252,13 @@ QBConfig.Money = {
         { kind = "atm",  label = "ATM - Liberty City",             x = -1221.34, y = 1346.99, z = 22.05 },
         { kind = "atm",  label = "ATM - Liberty City",             x = -1242.86, y = 1125.49, z = 19.58 },
         { kind = "atm",  label = "ATM - Liberty City",             x = -1476.73, y = 655.79,  z = 20.06 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -26.51,   y = -458.86, z = 15.41 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -24.35,   y = -458.86, z = 15.41 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -17.19,   y = -475.33, z = 15.41 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -24.32,   y = -473.97, z = 15.41 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = -26.72,   y = -473.94, z = 15.41 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 86.77,    y = 514.46,  z = 13.60 },
+        { kind = "atm",  label = "ATM - Liberty City",             x = 86.77,    y = 522.20,  z = 13.60 },
     },
 }
 
@@ -321,18 +387,39 @@ QBConfig.Jobs = {
 
     -- Work uniforms: the boss designs them with /uniform (once per gender). Staff wear them on duty
     -- and get their own clothes back off duty. Only these clothing slots change (face / hair stay):
+    -- (slot 3 is left out: on the multiplayer characters it is the duffel bag, worn only with /bag)
     UniformSlots = {
         { id = 1, label = "Shirt / top" },
         { id = 6, label = "Jacket" },
         { id = 2, label = "Trousers / skirt" },
         { id = 5, label = "Shoes" },
         { id = 4, label = "Hands / gloves" },
-        { id = 3, label = "Accessory" },
         { id = 8, label = "Accessory 2" },
+    },
+    -- Ped models a uniform can use instead of your own character (the "Ped" row in /uniform).
+    -- On duty you become that ped; off duty you get your own character and clothes back.
+    -- Names are from the game's common/data/peds.ide.
+    UniformPeds = {
+        { model = "M_M_securityman",  label = "Security guard" },
+        { model = "M_M_ARMOURED",     label = "Armoured car guard" },
+        { model = "M_Y_Cop",          label = "Police officer" },
+        { model = "M_M_FatCop_01",    label = "Police officer (older)" },
+        { model = "M_M_FBI",          label = "FBI agent" },
+        { model = "M_Y_business_01",  label = "Businessman (young)" },
+        { model = "M_Y_business_02",  label = "Businessman (young) 2" },
+        { model = "M_M_business_02",  label = "Businessman" },
+        { model = "M_M_Business_03",  label = "Businessman 2" },
+        { model = "M_Y_Valet",        label = "Valet" },
+        { model = "F_Y_Bank_01",      label = "Bank clerk (female)" },
+        { model = "F_Y_Business_01",  label = "Businesswoman (young)" },
+        { model = "F_M_Business_01",  label = "Businesswoman" },
+        { model = "F_M_Business_02",  label = "Businesswoman 2" },
     },
     List = {
         bank = {
             label = "Bank of Liberty",
+            mailDomain = "bankofliberty.lc", -- work e-mails: name@algonquin.bankofliberty.lc, name@branch1...
+            branches = true,   -- staff belong to one bank branch (QBConfig.Money.Branches)
             area = { min = { x = -30.0, y = -486.0, z = 5.0 }, max = { x = 8.0, y = -458.0, z = 21.0 } },
             -- Default uniform (used until the boss saves another one with /uniform).
             -- id = clothing slot, drawable = style, texture = colour (both counted from 0:
@@ -349,11 +436,19 @@ QBConfig.Jobs = {
                 },
                 female = nil, -- not designed yet: a female boss / admin can save it with /uniform
             },
+            -- Uniforms for one role only (the boss designs them with /uniform <role>); other roles wear the
+            -- one above. Until a security uniform is saved, guards wear the normal bank uniform.
+            roleUniforms = {
+                security = { male = nil, female = nil },
+            },
             roles = {
                 boss       = { label = "Bank Manager",    pay = 250 },
                 cashier    = { label = "Cashier",         pay = 150 },
                 accountant = { label = "Accountant",      pay = 200 },
                 helper     = { label = "Customer Helper", pay = 100 },
+                -- max = how many per branch; onHireDuty = on duty (in uniform) as soon as they accept;
+                -- noDesk = can't sit at the bank computers
+                security   = { label = "Security Guard",  pay = 120, max = 2, onHireDuty = true, noDesk = true },
             },
         },
     },
@@ -488,4 +583,138 @@ QBConfig.Characters = {
         "Australia", "New Zealand", "Nigeria", "Ghana", "Kenya", "South Africa", "Egypt", "Morocco",
         "Israel", "Iran", "Iraq", "Saudi Arabia", "United Arab Emirates", "Lebanon",
     },
+}
+
+---------------------------------------------------------------------------
+-- Player names + map blips
+---------------------------------------------------------------------------
+QBConfig.Players = {
+    UseUsername = true,   -- after login, chat + the name over the head show the account username (not the Social Club / launcher nickname)
+    Blips = {
+        enabled  = true,  -- every spawned player shows on the map and radar for everyone
+        colour   = 3,     -- blip colour (game colour id)
+        scale    = 0.8,
+        sprite   = nil,   -- nil = default marker
+        interval = 2000,  -- ms between position updates sent to the server
+    },
+}
+
+QBConfig.Vehicles = {
+    -- F at a vehicle another player is driving: sit in a free passenger seat instead of dragging them out
+    -- (cars, bikes, helicopters; seat count comes from the game). No seat free = you can't get in.
+    ProtectDriver = true, -- also: other players can't drag you out of your seat
+}
+
+QBConfig.Scoreboard = {
+    -- Hold Tab: list of online players (ID, username, ping, job, level)
+    Key = 15,              -- 15 = Tab (keyboard key code)
+    MinutesPerLevel = 60,  -- level = 1 + hours played (counted per character while spawned)
+    RefreshMs = 2000,      -- how often the list updates while Tab is held
+}
+
+QBConfig.Chat = {
+    OpenKey = 20,         -- T opens our chat box (keyboard key code; HappinessMP's own chat has its own key)
+    -- Roleplay chat commands (server/chat.lua): how far (metres) other players hear you
+    TalkRange = 15.0,     -- /l (local talk), /b (local out of character)
+    MeRange = 20.0,       -- /me, /do
+    ShoutRange = 40.0,    -- /s
+    WhisperRange = 3.0,   -- /w
+}
+
+QBConfig.Interview = {
+    -- Interview room for bank hiring (client/interview.lua, server/interview.lua).
+    -- The room stands on the flat roof next to the Algonquin bank; the roof is the floor (collision),
+    -- the walls are kept by the script. The 3D model (made in Blender) is added as an addon.
+    Label = "interview room",
+    Job = "bank", Branch = 0,
+    AllowInvited = true, -- applicants invited to an interview (Work app) may go in too
+    DeniedText = "Staff only - apply on JobLine and wait for an interview invitation",
+    -- Who may go in: staff of this job + branch, and applicants invited to an interview (Work app)
+    Entrance = { x = -10.46, y = -451.18, z = 15.41 },                    -- in front of the bank: E = go up
+    Exit     = { x = -10.96, y = -453.41, z = 15.66, heading = 180.0 },   -- where you come back down
+    Room = {
+        x = -2.36, y = -458.64, z = 24.97,   -- centre of the room inside the building (saved with /roomedit)
+        heading = 0.0,                       -- turn of the room (the Blender model uses the same)
+        width = 7.0, length = 7.0,           -- metres along x / y (inside, same as the Blender room)
+        height = 3.8,
+    },
+    InnerDoor = { x = 0.0, y = -3.44 },      -- the way out inside the room (the door), relative to its centre
+    -- The base you stand on (inside the building there is no floor): a flat game prop spawned frozen under
+    -- the room floor. z = height of its top surface below Room.z (Room.z is standing height, from /pos).
+    Base = { model = "CJ_JA_AUTO_ROOF", heading = 0.0, drop = 1.0, visible = true },
+    -- The room model made in Blender (zmdelers/interview_room), imported over "nfaustinlighthall" with OpenIV.
+    -- offset = where obj2odr.ps1 moved the room inside the model (keep both the same).
+    Model = { name = "nfaustinlighthall", offset = { x = 2.43, y = -3.63, z = 0.0 } },
+    -- Furniture (game props, frozen, spawned in each player's game). Relative to the room centre:
+    -- x = across (east +), y = along (north +, the door is at the south), z = height above the floor,
+    -- h = turn in degrees. Arrange them in game with /furnedit (admins save; that replaces this list).
+    -- Lights (drawn every frame by each player's game while near the room). Same room coordinates as the
+    -- furniture, z = height above the floor. spot = shines down in a cone (e.g. over the desk).
+    -- Brighter: raise intensity (1 - 3) or range (metres).
+    Lights = {
+        { x = 0.0, y = 0.0, z = 3.3, r = 255, g = 236, b = 205, range = 9.0, intensity = 1.6 },              -- main ceiling light
+        { x = 0.0, y = 1.5, z = 3.4, r = 255, g = 245, b = 225, range = 6.0, intensity = 2.0, spot = 55 },   -- over the desk
+    },
+    Furniture = {
+        { model = "CJ_SWANK_DESK_1",     x = 0.0,  y = 1.5,  z = 0.0,  h = 180 }, -- manager's desk
+        { model = "GB_OFFICEch01",       x = 0.0,  y = 2.6,  z = 0.0,  h = 180 }, -- manager's chair
+        { model = "CJ_NEW_LAW_CHAIR1",   x = -0.6, y = 0.3,  z = 0.0,  h = 0 },   -- applicant chairs
+        { model = "CJ_NEW_LAW_CHAIR1",   x = 0.6,  y = 0.3,  z = 0.0,  h = 0 },
+        { model = "CJ_bank_mon",         x = 0.9,  y = 1.6,  z = 0.8,  h = 180 }, -- computer on the desk
+        { model = "BM_keyboard1",        x = 0.9,  y = 1.3,  z = 0.8,  h = 180 },
+        { model = "GB_filing01",         x = 3.1,  y = 3.1,  z = 0.0,  h = 180 }, -- filing cabinets
+        { model = "CJ_FILEING_CAB_2",    x = 2.4,  y = 3.1,  z = 0.0,  h = 180 },
+        { model = "GB_waterdispenser01", x = -3.1, y = 3.1,  z = 0.0,  h = 180 },
+        { model = "CJ_INT_PLANT_1",      x = -3.0, y = -3.0, z = 0.0,  h = 0 },   -- plants by the door
+        { model = "CJ_INT_PLANT_2",      x = 3.0,  y = -3.0, z = 0.0,  h = 0 },
+        { model = "GB_POL_notboard01",   x = -3.4, y = 0.5,  z = 1.0,  h = 90 },  -- notice board (west wall)
+        { model = "GB_POL_clock01",      x = 0.0,  y = 3.45, z = 2.6,  h = 180 }, -- clock (north wall)
+    },
+    UseKey = 18,                             -- E
+}
+
+QBConfig.BossOffice = {
+    -- The bank boss's office (client/rooms.lua, server/rooms.lua): a 12 x 7 m room made in Blender
+    -- (zmdelers/interview_room/boss_room.blend), imported over "faus_shadowmap2" with OpenIV.
+    -- Same tools as the interview room: /roomedit boss [here], /furnedit boss, /furnadd MODEL boss.
+    Label = "boss office",
+    Job = "bank", Branch = 0,
+    Roles = { boss = true },      -- only the bank boss (and admins)
+    DeniedText = "Only the bank manager can go in",
+    -- The door in the bank (staff area): E = into the office. Set it with /pos where the door should be.
+    Entrance = nil,               -- e.g. { x = -20.0, y = -480.0, z = 10.5 }
+    Exit = nil,                   -- where you come back out (nil = at the Entrance)
+    Room = {
+        x = -2.36, y = -458.64, z = 31.00,   -- placeholder: place it with /roomedit boss here
+        heading = 0.0,
+        width = 12.0, length = 7.0,          -- inside, same as the Blender room
+        height = 3.6,
+    },
+    InnerDoor = { x = -4.5, y = -3.44 },     -- the door inside (south wall, near the west end)
+    Base = { model = "CJ_JA_AUTO_ROOF", heading = 0.0, drop = 1.0, visible = true },
+    Model = { name = "faus_shadowmap2", offset = { x = 0.0, y = 0.0, z = 0.0 } },
+    Lights = {
+        { x = -3.5, y = 0.0, z = 3.1, r = 255, g = 236, b = 205, range = 8.0, intensity = 1.6 },
+        { x = 3.5,  y = 0.0, z = 3.1, r = 255, g = 236, b = 205, range = 8.0, intensity = 1.6 },
+        { x = 3.5,  y = 0.0, z = 3.2, r = 255, g = 245, b = 225, range = 6.0, intensity = 2.0, spot = 55 }, -- over the desk
+    },
+    -- Manager's desk at the east end, CCTV desk at the west end (by the door). Arrange with /furnedit boss.
+    Furniture = {
+        { model = "CJ_SWANK_DESK_1",     x = 3.5,  y = 0.0,  z = 0.0, h = 90 },
+        { model = "GB_OFFICEch01",       x = 4.7,  y = 0.0,  z = 0.0, h = 90 },
+        { model = "CJ_NEW_LAW_CHAIR1",   x = 2.2,  y = -0.6, z = 0.0, h = 270 },
+        { model = "CJ_NEW_LAW_CHAIR1",   x = 2.2,  y = 0.6,  z = 0.0, h = 270 },
+        { model = "CJ_bank_mon",         x = 3.6,  y = 0.8,  z = 0.8, h = 90 },
+        { model = "GB_POL_desk01",       x = -5.4, y = 2.4,  z = 0.0, h = 0 },    -- CCTV desk
+        { model = "BM_cctv_unit02",      x = -5.4, y = 2.6,  z = 0.9, h = 0 },    -- 4 CCTV screens
+        { model = "BM_officechair",      x = -5.4, y = 1.6,  z = 0.0, h = 0 },
+        { model = "GB_filing01",         x = 5.6,  y = 3.1,  z = 0.0, h = 180 },
+        { model = "CJ_FILEING_CAB_2",    x = 4.9,  y = 3.1,  z = 0.0, h = 180 },
+        { model = "GB_waterdispenser01", x = 5.6,  y = -3.0, z = 0.0, h = 0 },
+        { model = "CJ_INT_PLANT_1",      x = -3.3, y = -3.0, z = 0.0, h = 0 },
+        { model = "CJ_INT_PLANT_2",      x = 0.5,  y = 3.0,  z = 0.0, h = 0 },
+    },
+    -- CCTV: E at the CCTV desk shows the bank's security cameras (client/cctv.lua).
+    -- Stand at the CCTV desk = Station (room coordinates). Cameras are added in game with /cctvadd.
+    CCTV = { Station = { x = -5.4, y = 1.6 } },
 }

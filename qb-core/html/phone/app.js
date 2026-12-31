@@ -16,6 +16,8 @@ const S = {
     stack: [],
     unreadMsgs: 0,
     unreadMail: 0,
+    unreadWork: 0,       // Work app: unread work mails + new applications (manager)
+    workDraft: { to: "", subject: "", body: "" },
     call: null,          // { state: "calling"|"ringing"|"active", number, startedAt }
     dial: "",
     photoCache: new Map(),
@@ -123,6 +125,10 @@ async function refreshBadges() {
         S.unreadMsgs = conv.reduce((n, c) => n + (c.unread || 0), 0);
         const mails = arr((await api("getMails")).list);
         S.unreadMail = mails.filter((m) => !m.is_read).length;
+        try {
+            const w = await api("workInfo");
+            S.unreadWork = w.hasJob ? (w.unread || 0) + (w.newApps || 0) : 0;
+        } catch (e) {}
         if (S.view === "home") render();
     } catch (e) {}
 }
@@ -216,6 +222,7 @@ const APPS = [
     { id: "camera", label: "Camera", glyph: "📷", color: "#34495e" },
     { id: "gallery", label: "Gallery", glyph: "🖼️", color: "#c0392b" },
     { id: "bank", label: "Bank", glyph: "🏦", color: "#198754" },
+    { id: "work", label: "Work", glyph: "💼", color: "#2f5fb3", badge: () => S.unreadWork },
 ];
 
 const money = (n) => (n < 0 ? "-$" : "$") + Math.abs(Math.floor(n || 0)).toLocaleString("en-US");
@@ -340,7 +347,8 @@ const VIEWS = {
     // A picture received in a message / mail
     async attachment(p) {
         const data = await getAttachmentData(p.id);
-        return header("Picture") + `<img class="photo-full" src="${data}">
+        return header("Picture") + `<img class="photo-full" src="${data}" data-action="viewPhoto" title="Tap for full screen">
+            <p class="tap-hint">Tap the photo for full screen</p>
             <div class="section"><button class="btn full" data-action="saveAttachment" data-id="${p.id}">Save to Gallery</button></div>`;
     },
 
@@ -406,6 +414,141 @@ const VIEWS = {
                 <button class="btn gray" data-action="pickPhoto" data-target="mail">📎 Photo</button>
                 <button class="btn" style="flex:1" data-action="sendMail">Send</button>
             </div></div>`;
+    },
+
+    // ----- Work app (employee portal) -----
+    async work() {
+        const w = await api("workInfo");
+        if (!w.hasJob) {
+            return header("Work") + `<div class="empty">You don't work anywhere yet.<br><br>
+                Find jobs on <a data-go="jobline.lc">JobLine</a> (Internet app).</div>`;
+        }
+        S.unreadWork = (w.unread || 0) + (w.newApps || 0);
+        const since = w.dutySince ? Math.max(0, Math.floor((w.now - w.dutySince) / 60)) : 0;
+        const tile = (action, glyph, label, badge) => `
+            <div class="list-item" data-action="${action}">
+                <span class="work-glyph">${glyph}</span><div class="grow"><div class="title">${label}</div></div>
+                ${badge ? `<span class="work-badge">${badge}</span>` : ""}<span class="sub">›</span>
+            </div>`;
+        return header("Work") + `
+            <div class="section work-card">
+                <div class="work-company">${esc(w.company)}</div>
+                <div class="title" style="font-size:18px">${esc(w.role)}</div>
+                <div class="sub">${esc(w.branch)}</div>
+                <div class="work-mail">✉️ ${esc(w.email)}</div>
+            </div>
+            <div class="section work-shift">
+                <div><span class="sub">Status</span><b class="${w.onDuty ? "on" : "off"}">${w.onDuty ? "ON DUTY" : "Off duty"}</b></div>
+                <div><span class="sub">Pay</span><b>${money(w.pay)} / ${w.payMinutes} min</b></div>
+                <div><span class="sub">This shift</span><b>${w.onDuty ? `${since} min (${w.shiftMinutes} at work)` : "-"}</b></div>
+            </div>
+            ${tile("workInbox", "📥", "Work inbox", w.unread)}
+            ${tile("workStaff", "👥", "Staff")}
+            ${w.isBoss ? tile("workApps", "📄", "Applications", w.newApps) : ""}
+            <p class="muted" style="padding:10px 16px">/duty at work goes on / off duty. You are paid only on duty, inside your branch.</p>`;
+    },
+
+    async workInbox() {
+        const res = await api("workMails");
+        const list = arr(res.list);
+        return header("Work inbox", `<button class="hbtn" data-action="workCompose">✏️</button>`) +
+            `<div class="section muted">${esc(res.email)}</div>` +
+            (list.length ? list.map((m) => `
+                <div class="list-item ${m.is_read ? "" : "unread"}" data-action="workRead" data-id="${m.id}">
+                    <div class="grow"><div class="title">${esc(m.subject)}</div><div class="sub">${esc(m.sender)}</div></div>
+                    <div class="sub">${fmtTime(m.created_at)}</div>${m.is_read ? "" : `<span class="dot"></span>`}
+                </div>`).join("") : `<div class="empty">No work mail yet</div>`);
+    },
+
+    async workMail(p) {
+        const m = await api("workRead", { id: p.id });
+        return header("Work mail") + `<div class="section">
+            <div class="title" style="font-size:16px;white-space:normal">${esc(m.subject)}</div>
+            <div class="sub">From: ${esc(m.sender)}</div>
+            <div class="sub">${fmtTime(m.created_at)}</div></div>
+            <div class="mail-body">${esc(m.body)}</div>
+            <div class="section" style="display:flex;gap:8px">
+                <button class="btn" data-action="workReply" data-to="${esc(m.sender)}" data-subject="${esc(m.subject)}">Reply</button>
+                <button class="btn red" data-action="workDeleteMail" data-id="${m.id}">Delete</button></div>`;
+    },
+
+    workCompose() {
+        const d = S.workDraft;
+        return header("New work mail") + `<div class="section">
+            <input id="workTo" placeholder="To (name@...)" maxlength="80" value="${esc(d.to)}">
+            <input id="workSubject" placeholder="Subject" maxlength="80" value="${esc(d.subject)}">
+            <textarea id="workBody" placeholder="Write your mail..." maxlength="2000">${esc(d.body)}</textarea>
+            <button class="btn full" data-action="workSendMail">Send from work address</button></div>`;
+    },
+
+    async workStaff() {
+        const res = await api("workStaff");
+        const list = arr(res.list);
+        return header("Staff") + `<div class="section muted">${esc(res.branch)}</div>` +
+            (list.length ? list.map((s) => `
+                <div class="list-item" ${s.email ? `data-action="workReply" data-to="${esc(s.email)}" data-subject=""` : ""}>
+                    <span class="status-dot ${s.onDuty ? "duty" : s.online ? "online" : ""}"></span>
+                    <div class="grow"><div class="title">${esc(s.name)}${s.isBoss ? " ⭐" : ""}</div>
+                    <div class="sub">${esc(s.role)} · ${s.onDuty ? "on duty" : s.online ? "online" : "offline"}${s.id ? ` · id ${s.id}` : ""}</div>
+                    <div class="sub">${esc(s.email || "")}</div></div>
+                </div>`).join("") : `<div class="empty">Nobody works here yet</div>`) +
+            `<p class="muted" style="padding:10px 16px">Tap someone to write them a work mail.</p>`;
+    },
+
+    async workApps() {
+        const list = arr((await api("workApps")).list);
+        const label = { new: "New", invited: "Interview", offered: "Offer sent", rejected: "Rejected" };
+        return header("Applications") +
+            (list.length ? list.map((a) => `
+                <div class="list-item ${a.status === "new" ? "unread" : ""}" data-action="workOpenApp" data-id="${a.id}">
+                    <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${esc(a.roleLabel)} · ${fmtTime(a.created_at)}</div></div>
+                    <span class="app-status ${esc(a.status)}">${label[a.status] || esc(a.status)}</span>
+                </div>`).join("") : `<div class="empty">No applications yet</div>`);
+    },
+
+    async workApp(p) {
+        const a = await api("workApp", { id: p.id });
+        const done = a.status === "rejected" || a.status === "offered";
+        return header("Application") + `<div class="section">
+            <div class="title" style="font-size:17px">${esc(a.name)}</div>
+            <div class="sub">${esc(a.roleLabel)} · ${fmtTime(a.created_at)} · ${a.online ? "🟢 online" : "offline"}</div>
+            <div class="sub">✉️ ${esc(a.email)} &nbsp; 📞 ${esc(a.phone || "-")}</div></div>
+            <div class="mail-body">${esc(a.reason)}</div>
+            <div class="section">
+                ${done ? `<p class="muted">This application is ${a.status === "offered" ? "done - the job offer was sent" : "rejected"}.</p>` : `
+                <label class="field-label">Message to add to the mail (optional)</label>
+                <textarea id="appNote" maxlength="500" style="height:80px" placeholder="e.g. Come tomorrow at 18:00"></textarea>
+                <div style="display:flex;gap:8px;margin-top:8px">
+                    <button class="btn" style="flex:1" data-action="workAppAction" data-id="${a.id}" data-act="invite">📅 Interview</button>
+                    <button class="btn green" style="flex:1" data-action="workAppAction" data-id="${a.id}" data-act="hire">✅ Hire</button>
+                    <button class="btn red" style="flex:1" data-action="workAppAction" data-id="${a.id}" data-act="reject">✖ Reject</button>
+                </div>
+                <p class="muted" style="margin-top:8px">Hire sends the job offer (they must be online and type /acceptjob).</p>`}
+            </div>`;
+    },
+
+    // ----- Job application (from the JobLine website) -----
+    async jobApply(p) {
+        const info = await api("jobInfo", { job: p.job });
+        const roles = arr(info.roles);
+        let warn = "";
+        if (info.myJob) warn = `<p class="message">You already have a job - quit it first (/quitjob) to apply.</p>`;
+        const branches = arr(info.branches);
+        if (!info.myJob && !branches.some((b) => b.hasManager)) warn = `<p class="message">No branch has a manager right now, so nobody can read applications. Try again later.</p>`;
+        return header("Apply: " + info.label) + `<div class="section">
+            ${warn}
+            ${branches.length > 1 ? `<label class="field-label">Branch</label>
+            <select id="jobBranch">${branches.map((b) =>
+                `<option value="${b.id}">${esc(b.name.replace(/^.* - /, ""))}${b.hasManager ? "" : " (no manager)"}</option>`).join("")}</select>` : ""}
+            <label class="field-label">Position</label>
+            <select id="jobRole">${roles.map((r) =>
+                `<option value="${esc(r.key)}">${esc(r.label)} - $${esc(r.pay)}</option>`).join("")}</select>
+            <label class="field-label">Your e-mail (the manager answers here)</label>
+            <input id="jobEmail" maxlength="80" value="${esc(info.email || "")}" placeholder="name@lcmail.net">
+            <label class="field-label">Why do you want to join?</label>
+            <textarea id="jobReason" maxlength="1000" placeholder="Tell the manager about yourself..."></textarea>
+            <button class="btn full" data-action="sendJobApp" data-job="${esc(p.job)}">Send application</button>
+        </div>`;
     },
 
     // ----- Internet -----
@@ -517,7 +660,8 @@ const VIEWS = {
 
     async photo(p) {
         const data = await getPhotoData(p.id);
-        return header("Photo") + `<img class="photo-full" src="${data}">
+        return header("Photo") + `<img class="photo-full" src="${data}" data-action="viewPhoto" title="Tap for full screen">
+            <p class="tap-hint">Tap the photo for full screen</p>
             <div class="section"><button class="btn red full" data-action="deletePhoto" data-id="${p.id}">Delete photo</button></div>`;
     },
 };
@@ -605,7 +749,76 @@ async function startCall(number) {
     } catch (e) { toast(e.message); }
 }
 
+// Full-screen photo: the phone turns sideways (landscape) and the photo fills the screen.
+// Tap it, Backspace or Escape to turn the phone back.
+function viewerOpen() { return document.body.classList.contains("landscape"); }
+function closeViewer() {
+    document.body.classList.remove("landscape");
+    $("viewer").classList.remove("show");
+}
+
 const ACTIONS = {
+    viewPhoto(d, el) {
+        if (!el || !el.src) return;
+        $("viewerImg").src = el.src;
+        $("viewer").classList.add("show");
+        document.body.classList.add("landscape");
+    },
+    closeViewer() { closeViewer(); },
+    jobApply(d) { go("jobApply", { job: d.job }); },
+    // Work app
+    workInbox() { go("workInbox"); },
+    workStaff() { go("workStaff"); },
+    workApps() { go("workApps"); },
+    workRead(d) { go("workMail", { id: Number(d.id) }); },
+    workOpenApp(d) { go("workApp", { id: Number(d.id) }); },
+    workCompose() { S.workDraft = { to: "", subject: "", body: "" }; go("workCompose"); },
+    workReply(d) {
+        const subj = d.subject ? (/^re:/i.test(d.subject) ? d.subject : "Re: " + d.subject) : "";
+        S.workDraft = { to: d.to || "", subject: subj, body: "" };
+        go("workCompose");
+    },
+    async workSendMail(d, el) {
+        const to = $("workTo").value.trim(), subject = $("workSubject").value.trim(), body = $("workBody").value.trim();
+        if (!to || !subject || !body) return toast("Fill in address, subject and text");
+        if (el) el.disabled = true;
+        try {
+            await api("workSend", { to, subject, body });
+            S.workDraft = { to: "", subject: "", body: "" };
+            toast("Sent");
+            back();
+        } catch (e) { toast(e.message); if (el) el.disabled = false; }
+    },
+    async workDeleteMail(d) {
+        try { await api("workDelete", { id: Number(d.id) }); toast("Deleted"); back(); } catch (e) { toast(e.message); }
+    },
+    async workAppAction(d, el) {
+        const note = $("appNote") ? $("appNote").value.trim() : "";
+        if (el) el.disabled = true;
+        try {
+            const res = await api("workAppAction", { id: Number(d.id), action: d.act, note });
+            toast(res.message || "Done");
+            render();
+        } catch (e) { toast(e.message); if (el) el.disabled = false; }
+    },
+    async sendJobApp(d, el) {
+        const role = $("jobRole") ? $("jobRole").value : "";
+        const branch = $("jobBranch") ? Number($("jobBranch").value) : 0;
+        const email = $("jobEmail").value.trim();
+        const reason = $("jobReason").value.trim();
+        if (!role) return toast("Choose a position");
+        if (!/^[\w.\-]+@[\w.\-]+$/.test(email)) return toast("Enter a valid e-mail address");
+        if (reason.length < 10) return toast("Tell them why you want the job (at least 10 characters)");
+        if (el) el.disabled = true;
+        try {
+            await api("jobApply", { job: d.job, branch, role, email, reason });
+            toast("Application sent to the branch manager");
+            back();
+        } catch (e) {
+            toast(e.message);
+            if (el) el.disabled = false;
+        }
+    },
     back,
     openApp(d) {
         if (d.app === "phone") S.dial = "";
@@ -786,6 +999,23 @@ document.addEventListener("click", (e) => {
 
 $("homeBtn").addEventListener("click", home);
 
+// Typing in a text box: the game must not get the keys (so "w" does not walk you forward).
+// Outside text boxes the game keeps the keyboard, so you can walk with the phone out.
+function isTextBox(el) { return el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable); }
+document.addEventListener("focusin", (e) => { if (inGame && isTextBox(e.target)) Events.Call("qb-core:phone:typing", [true]); });
+document.addEventListener("focusout", (e) => { if (inGame && isTextBox(e.target)) Events.Call("qb-core:phone:typing", [false]); });
+// Mouse pointer on the phone: the game gets no input (a click on the phone would also be a punch
+// in the game). Move the pointer off the phone to walk with it out.
+let pointerOnPhone = false;
+function setPointerOnPhone(on) {
+    if (on === pointerOnPhone) return;
+    pointerOnPhone = on;
+    if (inGame) Events.Call("qb-core:phone:pointer", [on]);
+}
+// mouseover also fires when the phone opens under a pointer that is already there
+$("phone").addEventListener("mouseover", () => setPointerOnPhone(true));
+$("phone").addEventListener("mouseleave", () => setPointerOnPhone(false));
+
 // Keep what you typed when you leave to pick a photo
 document.addEventListener("input", (e) => {
     const id = e.target.id;
@@ -793,6 +1023,9 @@ document.addEventListener("input", (e) => {
     else if (id === "mailTo") S.mailDraft.to = e.target.value;
     else if (id === "mailSubject") S.mailDraft.subject = e.target.value;
     else if (id === "mailBody") S.mailDraft.body = e.target.value;
+    else if (id === "workTo") S.workDraft.to = e.target.value;
+    else if (id === "workSubject") S.workDraft.subject = e.target.value;
+    else if (id === "workBody") S.workDraft.body = e.target.value;
 });
 
 document.addEventListener("keydown", (e) => {
@@ -800,6 +1033,12 @@ document.addEventListener("keydown", (e) => {
     const typing = e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA";
     // ignore key-repeat and the first moments after opening (the Up press that opened the phone)
     const justOpened = Date.now() - (S.openedAt || 0) < 400;
+    // full-screen photo open: Escape / Backspace / Up only turn the phone back
+    if (viewerOpen() && (e.key === "Escape" || e.key === "Backspace" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        closeViewer();
+        return;
+    }
     if (!e.repeat && !justOpened && (e.key === "Escape" || (e.key === "ArrowUp" && !typing))) {
         e.preventDefault();
         if (inGame) Events.Call("qb-core:phone:close", []);
@@ -820,7 +1059,8 @@ document.addEventListener("keydown", (e) => {
 function setCameraHint(text) {
     $("cameraHint").innerHTML = text;
 }
-const DEFAULT_HINT = "ENTER = take photo &nbsp;·&nbsp; BACKSPACE = back to phone";
+let camSide = "back";
+const DEFAULT_HINT = () => `<b>${camSide === "front" ? "FRONT CAMERA (selfie)" : "BACK CAMERA"}</b> &nbsp;·&nbsp; ENTER = take photo &nbsp;·&nbsp; F = flip camera &nbsp;·&nbsp; MOUSE / ARROWS = aim &nbsp;·&nbsp; WHEEL / PGUP / PGDN = zoom &nbsp;·&nbsp; BACKSPACE = back to phone`;
 
 async function startCapture() {
     if (S.capture) return true;
@@ -853,23 +1093,63 @@ function stopCapture() {
     $("captureVideo").srcObject = null;
 }
 
+// Screen sharing captures the whole desktop. In windowed mode that is more than the game, so we
+// show pink squares in the 4 corners of our page (which covers exactly the game picture), grab
+// one frame and look for them: their outer edges are the game's area in the capture.
+// Returns { x, y, w, h } in capture pixels, or null (not found -> use the whole capture).
+async function findGameArea(video) {
+    const vw = video.videoWidth, vh = video.videoHeight;
+    if (!vw || !vh) return null;
+    document.body.classList.add("calibrating");
+    await nextFrame(); await nextFrame(); await nextFrame();
+    await sleep(200);
+    const c = document.createElement("canvas");
+    c.width = vw;
+    c.height = vh;
+    const ctx = c.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(video, 0, 0, vw, vh);
+    document.body.classList.remove("calibrating");
+
+    const px = ctx.getImageData(0, 0, vw, vh).data;
+    let minX = vw, minY = vh, maxX = -1, maxY = -1, hits = 0;
+    for (let y = 0; y < vh; y += 2) {          // every 2nd pixel is enough for 28 px squares
+        let i = (y * vw) * 4;
+        for (let x = 0; x < vw; x += 2, i += 8) {
+            if (px[i] > 200 && px[i + 1] < 80 && px[i + 2] > 200) { // pink (survives video compression)
+                hits++;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+    }
+    const w = maxX - minX + 2, h = maxY - minY + 2;
+    // need all 4 corners: a real window area, not one stray pink thing on the desktop
+    if (hits < 40 || w < 200 || h < 150) return null;
+    return { x: minX, y: minY, w: Math.min(w, vw - minX), h: Math.min(h, vh - minY) };
+}
+
 async function shoot() {
     if (S.shooting) return;
     if (!S.capture && !(await startCapture())) return;
     S.shooting = true;
+
+    const video = $("captureVideo");
+    const area = await findGameArea(video); // only the game, also in windowed mode
 
     // hide everything of ours, wait until the capture has a clean frame
     document.body.classList.add("capturing");
     await nextFrame(); await nextFrame(); await nextFrame();
     await sleep(200);
 
-    const video = $("captureVideo");
     const canvas = $("captureCanvas");
     const vw = video.videoWidth || 1280, vh = video.videoHeight || 720;
-    const w = Math.min(1280, vw), h = Math.round((vh * w) / vw);
+    const src = area || { x: 0, y: 0, w: vw, h: vh };
+    const w = Math.min(1280, src.w), h = Math.round((src.h * w) / src.w);
     canvas.width = w;
     canvas.height = h;
-    canvas.getContext("2d").drawImage(video, 0, 0, w, h);
+    canvas.getContext("2d").drawImage(video, src.x, src.y, src.w, src.h, 0, 0, w, h);
     document.body.classList.remove("capturing");
 
     let quality = 0.75;
@@ -891,7 +1171,7 @@ async function shoot() {
     } catch (e) {
         setCameraHint("✗ " + esc(e.message));
     }
-    setTimeout(() => setCameraHint(DEFAULT_HINT), 1800);
+    setTimeout(() => setCameraHint(DEFAULT_HINT()), 1800);
     S.shooting = false;
 }
 
@@ -912,6 +1192,11 @@ function onPush(kind, data) {
             }
             break;
         }
+        case "workMail":
+            S.unreadWork++;
+            showBanner(`💼 ${data.sender}`, data.subject);
+            if (S.view === "home") render();
+            break;
         case "mail":
             S.unreadMail++;
             showBanner(`✉️ ${data.sender}`, data.subject);
@@ -981,6 +1266,8 @@ if (inGame) {
     Events.Subscribe("open", async () => {
         S.isOpen = true;
         S.openedAt = Date.now();
+        pointerOnPhone = false;
+        setTimeout(() => setPointerOnPhone($("phone").matches(":hover")), 50);
         clearTimeout(bannerTimer);
         document.body.classList.remove("peek");
         document.body.classList.add("open");
@@ -993,6 +1280,8 @@ if (inGame) {
 
     Events.Subscribe("closed", () => {
         S.isOpen = false;
+        closeViewer();
+        pointerOnPhone = false;
         document.body.classList.remove("open");
     });
 
@@ -1000,11 +1289,16 @@ if (inGame) {
         document.body.classList.remove("open", "peek");
         document.body.classList.add("camera-mode");
         S.isOpen = false;
-        setCameraHint(DEFAULT_HINT);
+        setCameraHint(DEFAULT_HINT());
         await startCapture();
     });
 
     Events.Subscribe("cameraShoot", () => shoot());
+
+    Events.Subscribe("cameraSide", (side) => {
+        camSide = side === "front" ? "front" : "back";
+        if (!S.shooting) setCameraHint(DEFAULT_HINT());
+    });
 
     Events.Subscribe("cameraClosed", () => {
         stopCapture();

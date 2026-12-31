@@ -3,7 +3,10 @@
 
 local Cfg = QBCore.Config.Characters
 
-local COMPONENTS = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10 } -- 9 (teeth) left out
+local COMPONENTS = { 0, 1, 2, 4, 5, 6, 7, 8, 10 } -- 9 (teeth) left out, 3 = the duffel bag (only via /bag)
+local BAG_COMPONENT = 3 -- accessory slot: drawable 1 is the duffel bag (addons/mp-bag), 0 = nothing
+
+local function noBag(p) Game.SetCharComponentVariation(p, BAG_COMPONENT, 0, 0) end
 local PROPS = { 0, 1 }                                 -- 0 = hats, 1 = glasses (max 2 props at once)
 
 -- Heights are measured from the ground the ped stands on (its feet)
@@ -56,13 +59,16 @@ local function setPlayerModel(modelName)
     Game.ChangePlayerModel(playerId(), hash)
     Game.MarkModelAsNoLongerNeeded(hash)
     Game.SetCharDefaultComponentVariation(ped()) -- the ped handle changes with the model
+    noBag(ped())
     return true
 end
 
 local function applyAppearance(appearance)
     local p = ped()
     for _, c in ipairs(appearance.components or {}) do
-        Game.SetCharComponentVariation(p, toInt(c.id), toInt(c.drawable), toInt(c.texture))
+        if toInt(c.id) ~= BAG_COMPONENT then -- old saves may still have the bag in here
+            Game.SetCharComponentVariation(p, toInt(c.id), toInt(c.drawable), toInt(c.texture))
+        end
     end
     Game.ClearAllCharProps(p)
     for _, pr in ipairs(appearance.props or {}) do
@@ -212,7 +218,7 @@ local function openCreator()
         Game.SetCamPropagate(cam, true)
         Game.ActivateScriptedCams(true, true)
 
-        creatorUI = WebUI.Create("resource://qb-core/html/creator/index.html", 1920, 1080, true)
+        creatorUI = QBCore.CreateUI("resource://qb-core/html/creator/index.html")
         WebUI.SetFocus(creatorUI)
         WebUI.CallEvent(creatorUI, "countries", { JSON.Encode(Cfg.Nationalities or {}) })
         sendState()
@@ -224,7 +230,7 @@ end
 
 local function closeCreator()
     if creatorUI then
-        WebUI.Destroy(creatorUI)
+        QBCore.DestroyUI(creatorUI)
         creatorUI = nil
     end
     if cam then
@@ -302,6 +308,7 @@ end)
 Events.Subscribe("qb-core:creator:randomize", function()
     if not fromCreator() then return end
     Game.SetCharRandomComponentVariation(ped())
+    noBag(ped())
     sendState()
 end)
 

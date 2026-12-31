@@ -52,9 +52,18 @@ end)
 
 local function fromPage() return page ~= nil and WebUI.GetEventSource() == page end
 
+-- Bank branches are copies of this interior lower down: everything here is worked out as if in
+-- branch 0 and then moved down by the branch's dz (the height offset of the branch I'm standing in).
+local function currentDz()
+    local x, y, z = Game.GetCharCoordinates(myPed())
+    local b = QBCore.BranchAt(x, y, z)
+    return b and b.dz or 0
+end
+
+-- staff of THIS branch (the bank job, and hired at the branch I'm standing in)
 local function isStaff()
     local j = QBCore.GetMyJob and QBCore.GetMyJob() or {}
-    return j.job == Cfg.Job
+    return j.job == Cfg.Job and (tonumber(j.branch) or 0) == (QBCore.MyBranch and QBCore.MyBranch() or 0)
 end
 
 ---------------------------------------------------------------------------
@@ -117,7 +126,7 @@ end
 local function sitPosition(s, seat)
     local o = offsetFor(seat)
     local fx, fy, rx, ry = axes(s.heading)
-    return s.x - fx * o.back + rx * o.side, s.y - fy * o.back + ry * o.side, s.z + o.up
+    return s.x - fx * o.back + rx * o.side, s.y - fy * o.back + ry * o.side, s.z + o.up + currentDz()
 end
 
 Events.Subscribe("qb-core:client:bwSitOffsets", function(json)
@@ -230,13 +239,16 @@ local function locateObject(hash, gx, gy, gz, startRadius)
     return { x = cx, y = cy, z = cz }
 end
 
+-- floor under a seat in the branch I'm in (kept as the branch 0 height, the same in every branch)
 local function seatFloor(seat)
-    if floorZ[seat] then return floorZ[seat] end
+    local dz = currentDz()
+    if floorZ[seat] then return floorZ[seat] + dz end
     local s = Cfg.Seats[seat]
-    local okG, found, ground = pcall(Game.GetGroundZFor3dCoord, s.x, s.y, s.z + 0.5)
-    local good = okG and found and ground and ground < s.z + 0.5 and ground > s.z - 3
-    if not good then return s.z - 1.0 end -- not loaded yet: guess, and ask again next time
-    floorZ[seat] = ground
+    local sz = s.z + dz
+    local okG, found, ground = pcall(Game.GetGroundZFor3dCoord, s.x, s.y, sz + 0.5)
+    local good = okG and found and ground and ground < sz + 0.5 and ground > sz - 3
+    if not good then return sz - 1.0 end -- not loaded yet: guess, and ask again next time
+    floorZ[seat] = ground - dz
     return ground
 end
 
@@ -250,7 +262,7 @@ local function chairPosition(seat)
     local m = mapChairs[seat]
     -- 4 cm below the hidden game chair: ours can stand right where that one stood without being
     -- mistaken for it by the hide (which only reaches 2 cm)
-    local z = m and (m.z - 0.04) or seatFloor(seat)
+    local z = m and (m.z + currentDz() - 0.04) or seatFloor(seat)
     return x, y, z, (s.heading + o.chead) % 360
 end
 
@@ -274,6 +286,7 @@ local function chairSearchDue(seat)
     if Game.GetGameTimer() < (chairNextTry[seat] or 0) then return false end
     local s = Cfg.Seats[seat]
     local px, py, pz = Game.GetCharCoordinates(myPed())
+    pz = pz - currentDz()
     return (px - s.x) ^ 2 + (py - s.y) ^ 2 + (pz - s.z) ^ 2 <= CHAIR_SEARCH_RANGE ^ 2
 end
 
@@ -288,7 +301,7 @@ local function locateMapChairs()
                     -- start behind the seat spot (where the chair stands) so a neighbour's chair isn't picked up
                     local gx, gy = sitPosition(s, seat)
                     local pos = locateObject(h, gx, gy, seatFloor(seat), 0.5)
-                    if pos then mapChairs[seat] = { x = pos.x, y = pos.y, z = pos.z, hash = h }; found = true; break end
+                    if pos then mapChairs[seat] = { x = pos.x, y = pos.y, z = pos.z - currentDz(), hash = h }; found = true; break end
                 end
                 if not found then
                     chairTries[seat] = (chairTries[seat] or 0) + 1
@@ -343,6 +356,7 @@ end, true)
 
 local hideAt = 0
 -- one pass of the chair work; returns how long to wait before the next one
+local chairsDz = nil
 local function chairTick()
     local px, py = Game.GetCharCoordinates(myPed())
     local s1 = Cfg.Seats[1]
@@ -351,6 +365,13 @@ local function chairTick()
     if not near then
         removeChairs()
         return 1000
+    end
+    -- moved to another branch: our chairs are placed again at its height
+    local dz = currentDz()
+    if dz ~= chairsDz then
+        removeChairs()
+        chairsDz = dz
+        hideAt = 0
     end
     if hideGameChairs then
         -- only search while a seat's game chair hasn't been looked for yet (starting a search marks
@@ -365,8 +386,8 @@ local function chairTick()
             hideAt = Game.GetGameTimer() + 2000
             for _, m in pairs(mapChairs) do
                 if m then
-                    pcall(Game.SetVisibilityOfClosestObjectOfType, m.x, m.y, m.z, 0.02, m.hash, false)
-                    pcall(Game.SetUsesCollisionOfClosestObjectOfType, m.x, m.y, m.z, 0.02, m.hash, false)
+                    pcall(Game.SetVisibilityOfClosestObjectOfType, m.x, m.y, m.z + dz, 0.02, m.hash, false)
+                    pcall(Game.SetUsesCollisionOfClosestObjectOfType, m.x, m.y, m.z + dz, 0.02, m.hash, false)
                 end
             end
         end
@@ -646,7 +667,7 @@ end
 
 Events.Subscribe("qb-core:client:playerSpawned", function()
     if page then return end
-    page = WebUI.Create("resource://qb-core/html/bankwork/index.html", 1920, 1080, true)
+    page = QBCore.CreateUI("resource://qb-core/html/bankwork/index.html")
     WebUI.SetVisible(page, false)
     local sizes = {}
     for key, s in pairs(Cfg.SafeDeposit.Sizes) do
@@ -660,21 +681,30 @@ Events.Subscribe("qb-core:client:playerSpawned", function()
         while true do
             local ped = myPed()
             local x, y, z = Game.GetCharCoordinates(ped)
+            -- in a branch: compare as if in branch 0 (vz), draw at the branch's height (+dz)
+            local dz = currentDz()
+            local vz = z - dz
             local lx, ly = x - Lobby.x, y - Lobby.y
             if lx * lx + ly * ly < 60 * 60 and not seated and mode == nil then
                 local action = nil
+                -- staff of this branch see the desks (not roles that don't use them, like security)
                 local staff = isStaff()
+                if staff then
+                    local j = QBCore.GetMyJob()
+                    local r = QBCore.Config.Jobs.List[Cfg.Job].roles[j.role]
+                    if r and r.noDesk then staff = false end
+                end
 
                 for i, s in ipairs(Cfg.Seats) do
                     if staff then
-                        drawSpot(s.x, s.y, s.z, 52, 152, 219)
-                        if dist2(s, x, y, z) <= Cfg.SeatRange * Cfg.SeatRange then
+                        drawSpot(s.x, s.y, s.z + dz, 52, 152, 219)
+                        if dist2(s, x, y, vz) <= Cfg.SeatRange * Cfg.SeatRange then
                             action = { kind = "seat", index = i, text = "Press E to sit at the computer" }
                         end
                     end
                     if s.customer then
-                        drawSpot(s.customer.x, s.customer.y, s.customer.z, 46, 204, 113)
-                        if dist2(s.customer, x, y, z) <= Cfg.CustomerRange * Cfg.CustomerRange then
+                        drawSpot(s.customer.x, s.customer.y, s.customer.z + dz, 46, 204, 113)
+                        if dist2(s.customer, x, y, vz) <= Cfg.CustomerRange * Cfg.CustomerRange then
                             action = { kind = "counter", index = i, text = "Press E to use the bank counter" }
                         end
                     end
@@ -684,7 +714,7 @@ Events.Subscribe("qb-core:client:playerSpawned", function()
                 if not QBCore.HeistActionHere then
                     local r = Cfg.SafeDeposit.KeypadRange
                     for i, k in ipairs(Keypads) do
-                        if dist2(k, x, y, z) <= r * r then
+                        if dist2(k, x, y, vz) <= r * r then
                             action = { kind = "keypad", index = i, text = "Press E to use the safe deposit keypad" }
                         end
                     end

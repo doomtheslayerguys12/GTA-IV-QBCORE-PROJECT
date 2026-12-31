@@ -3,6 +3,8 @@
 --   /noclip        fly through walls and doors (type again to stop)
 --     W / S  forward / back      A / D  left / right
 --     Space  up    Left Ctrl  down    Left Shift  fast    Left Alt  slow
+--   /car name      spawn a test vehicle (e.g. /car pcj, /car maverick, /car jetmax)
+--   /dv            delete the vehicle you spawned (or the one you drive)
 
 local KEY = { W = 17, S = 31, A = 30, D = 32, SPACE = 57, LCTRL = 29, LSHIFT = 42, LALT = 56 }
 
@@ -154,12 +156,90 @@ local function teleport(x, y, z)
 end
 
 ---------------------------------------------------------------------------
+-- /car name  and  /dv  (test vehicles)
+---------------------------------------------------------------------------
+
+local spawnedCar = nil -- the last vehicle we spawned (removed when we spawn the next one)
+
+local function deleteVehicle(car)
+    if car and Game.DoesVehicleExist(car) then
+        Game.DeleteCar(car)
+        return true
+    end
+    return false
+end
+
+local function spawnVehicle(name)
+    name = tostring(name or ""):match("^%s*(%S+)")
+    if not name then
+        say("Usage: /car name   e.g. /car pcj (bike), /car maverick (helicopter), /car jetmax (boat)")
+        return
+    end
+    local model = Game.GetHashKey(name)
+    if not Game.IsModelInCdimage(model) then
+        say("Unknown vehicle: " .. name)
+        return
+    end
+
+    Thread.Create(function()
+        Game.RequestModel(model)
+        local waited = 0
+        while not Game.HasModelLoaded(model) and waited < 5000 do
+            Thread.Pause(10)
+            waited = waited + 10
+        end
+        if not Game.HasModelLoaded(model) then
+            say("Could not load " .. name)
+            return
+        end
+
+        deleteVehicle(spawnedCar)
+        local ped = myPed()
+        local x, y, z = Game.GetCharCoordinates(ped)
+        local heading = Game.GetCharHeading(ped)
+        local car = Game.CreateCar(model, x, y, z, true) -- true = every player sees it
+        Game.SetCarHeading(car, heading)
+        Game.SetCarOnGroundProperly(car)
+        Game.WarpCharIntoCar(ped, car)
+        Game.MarkModelAsNoLongerNeeded(model)
+        spawnedCar = car
+
+        local okP, seats = pcall(Game.GetMaximumNumberOfPassengers, car)
+        say(("Spawned %s (%s passenger seats). /dv removes it"):format(
+            Game.GetDisplayNameFromVehicleModel(model), okP and tostring(seats) or "?"))
+    end)
+end
+
+local function deleteCommand()
+    local ped = myPed()
+    if Game.IsCharInAnyCar(ped) then
+        local car = Game.GetCarCharIsUsing(ped)
+        if Game.GetDriverOfCar(car) == ped then
+            if car == spawnedCar then spawnedCar = nil end
+            Game.DeleteCar(car)
+            say("Vehicle removed")
+            return
+        end
+    end
+    if deleteVehicle(spawnedCar) then
+        spawnedCar = nil
+        say("Vehicle removed")
+    else
+        say("No vehicle to remove (sit in it as the driver, or spawn one with /car)")
+    end
+end
+
+---------------------------------------------------------------------------
 -- Commands (server says OK first)
 ---------------------------------------------------------------------------
 
 Events.Subscribe("qb-core:client:adminAllowed", function(cmd, args)
     if cmd == "noclip" then
         setNoclip(not noclip)
+    elseif cmd == "car" then
+        spawnVehicle(args)
+    elseif cmd == "dv" then
+        deleteCommand()
     elseif cmd == "tp" then
         local n = {}
         for num in tostring(args):gmatch("-?%d+%.?%d*") do n[#n + 1] = tonumber(num) end
@@ -177,7 +257,7 @@ Events.Subscribe("chatCommand", function(message)
     local cmd, rest = message:match("^/(%S+)%s*(.*)$")
     if not cmd then return end
     cmd = cmd:lower()
-    if cmd == "tp" or cmd == "noclip" then
+    if cmd == "tp" or cmd == "noclip" or cmd == "car" or cmd == "dv" then
         Events.CallRemote("qb-core:server:adminRequest", { cmd, rest or "" })
     end
 end)

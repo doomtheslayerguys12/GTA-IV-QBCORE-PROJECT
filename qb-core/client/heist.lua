@@ -8,8 +8,8 @@ local state = { doors = {}, blown = {}, staffOpen = {}, lockers = {}, alarm = fa
 local inGame = false        -- a minigame or the keypad is open
 local keypadDoor = nil      -- door index while the passcode keypad is open
 local looting = nil         -- { index, endsAt }
-local burnUntil = {}        -- [door index] = game timer when the C4 goes off (for the countdown)
-local alarmBlip = nil
+-- (C4 countdowns: burnAt, per branch)
+-- (alarm blips: alarmBlips, one per branch)
 local extraDoors = {}       -- front door spots added this session with /bankdoor
 
 local function myPed() return Game.GetPlayerChar(Game.GetPlayerId()) end
@@ -48,65 +48,92 @@ end
 -- State from the server
 ---------------------------------------------------------------------------
 
-local function setAlarmBlip(on)
-    if on and not alarmBlip then
-        local blip = Game.AddBlipForCoord(Cfg.Lobby.x, Cfg.Lobby.y, Cfg.Lobby.z)
+-- Every bank branch has its own heist state; `state` is always the one of the branch you're in
+-- (switched every frame in the main loop). curDz = that branch's height offset.
+local branchStates = {}   -- [branch id] = parsed state
+local burnAt = {}         -- [branch id] = { [door] = game timer when the C4 goes off }
+local alarmBlips = {}     -- [branch id] = blip
+local curBranch, curDz = 0, 0
+
+local function emptyState()
+    local s = { doors = {}, blown = {}, staffOpen = {}, lockers = {}, alarm = false }
+    for i = 1, #Cfg.Doors do s.doors[i] = "locked"; s.blown[i] = false; s.staffOpen[i] = false end
+    for i = 1, #Cfg.Lockers do s.lockers[i] = false end
+    return s
+end
+
+-- where the alarm blip goes: the branch's street door (branch 0: the Algonquin bank itself)
+local function setAlarmBlip(b, on)
+    if on and not alarmBlips[b] then
+        local br = QBCore.Branch(b)
+        local p = (b ~= 0 and br.door) or Cfg.Lobby
+        local blip = Game.AddBlipForCoord(p.x, p.y, p.z)
         if blip then
             Game.ChangeBlipColour(blip, 1) -- red
             Game.ChangeBlipScale(blip, 1.2)
             Game.ChangeBlipNameFromAscii(blip, "Bank robbery")
             Game.FlashBlip(blip, true)
-            alarmBlip = blip
+            alarmBlips[b] = blip
         end
-    elseif not on and alarmBlip then
-        Game.RemoveBlip(alarmBlip)
-        alarmBlip = nil
+    elseif not on and alarmBlips[b] then
+        Game.RemoveBlip(alarmBlips[b])
+        alarmBlips[b] = nil
     end
 end
 
-Events.Subscribe("qb-core:client:heistState", function(json)
-    local s = JSON.Decode(json)
-    if type(s) ~= "table" then return end
-    local old = state.doors
-    state.doors = {}
+local function parseState(s, old, b)
+    local st = emptyState()
+    burnAt[b] = burnAt[b] or {}
     for i = 1, #Cfg.Doors do
         local v = type(s.doors) == "table" and (s.doors[i] or s.doors[tostring(i)]) or "locked"
-        state.doors[i] = v
-        if v == "armed" and old[i] ~= "armed" then
-            burnUntil[i] = now() + ((Cfg.C4 and Cfg.C4.Seconds) or 15) * 1000
+        st.doors[i] = v
+        if v == "armed" and (not old or old.doors[i] ~= "armed") then
+            burnAt[b][i] = now() + ((Cfg.C4 and Cfg.C4.Seconds) or 15) * 1000
+        end
+        st.blown[i] = type(s.blown) == "table" and (s.blown[i] or s.blown[tostring(i)]) == true
+        st.staffOpen[i] = type(s.staffOpen) == "table" and (s.staffOpen[i] or s.staffOpen[tostring(i)]) == true
+    end
+    for i = 1, #Cfg.Lockers do
+        st.lockers[i] = type(s.lockers) == "table" and (s.lockers[i] or s.lockers[tostring(i)]) == true
+    end
+    st.alarm = s.alarm == true
+    return st
+end
+
+Events.Subscribe("qb-core:client:heistState", function(json)
+    local data = JSON.Decode(json)
+    if type(data) ~= "table" or type(data.branches) ~= "table" then return end
+    for k, s in pairs(data.branches) do
+        local b = tonumber(k)
+        if b and type(s) == "table" then
+            branchStates[b] = parseState(s, branchStates[b], b)
+            setAlarmBlip(b, branchStates[b].alarm)
         end
     end
-    state.blown = {}
-    state.staffOpen = {}
-    for i = 1, #Cfg.Doors do
-        state.blown[i] = type(s.blown) == "table" and (s.blown[i] or s.blown[tostring(i)]) == true
-        state.staffOpen[i] = type(s.staffOpen) == "table" and (s.staffOpen[i] or s.staffOpen[tostring(i)]) == true
-    end
-    state.lockers = {}
-    for i = 1, #Cfg.Lockers do
-        state.lockers[i] = type(s.lockers) == "table" and (s.lockers[i] or s.lockers[tostring(i)]) == true
-    end
-    state.alarm = s.alarm == true
-    setAlarmBlip(state.alarm)
+    state = branchStates[curBranch] or emptyState()
 end, true)
 
-Events.Subscribe("qb-core:client:heistAlarm", function()
-    Game.PrintStringWithLiteralStringNow("STRING", "~r~ALARM: The " .. Cfg.Name .. " is being robbed!", 8000, 1)
+Events.Subscribe("qb-core:client:heistAlarm", function(b)
+    local name = QBCore.Branch(tonumber(b) or 0).name or Cfg.Name
+    Game.PrintStringWithLiteralStringNow("STRING", "~r~ALARM: The " .. name .. " is being robbed!", 8000, 1)
 end, true)
 
--- After a reset: anyone still downstairs or behind the doors goes back to the lobby
-Events.Subscribe("qb-core:client:heistReset", function()
+-- After a reset: anyone in that branch still downstairs or behind the doors goes back to its lobby
+Events.Subscribe("qb-core:client:heistReset", function(b)
+    b = tonumber(b) or 0
     local ped = myPed()
     local x, y, z = Game.GetCharCoordinates(ped)
-    local dx, dy = x - Cfg.Lobby.x, y - Cfg.Lobby.y
-    local inBank = dx * dx + dy * dy < 40 * 40
-    local downstairs = z < Cfg.Lobby.z - 3.0
+    local here = QBCore.BranchAt(x, y, z)
+    if not here or here.id ~= b then return end
+    local vz = z - here.dz
+    local downstairs = vz < Cfg.Lobby.z - 3.0
     local d2 = doors[2]
-    local nearVault = d2 and ((x - d2.cfg.x) ^ 2 + (y - d2.cfg.y) ^ 2) < 8 * 8 and math.abs(z - d2.cfg.z) < 3
-    if inBank and (downstairs or nearVault) then
-        Game.SetCharCoordinates(ped, Cfg.Lobby.x, Cfg.Lobby.y, Cfg.Lobby.z - 1.0)
+    local nearVault = d2 and ((x - d2.cfg.x) ^ 2 + (y - d2.cfg.y) ^ 2) < 8 * 8 and math.abs(vz - d2.cfg.z) < 3
+    if downstairs or nearVault then
+        Game.SetCharCoordinates(ped, Cfg.Lobby.x, Cfg.Lobby.y, Cfg.Lobby.z + here.dz - 1.0)
     end
 end, true)
+
 
 ---------------------------------------------------------------------------
 -- Minigames + looting
@@ -315,31 +342,35 @@ end
 local function hingeWorld(s)
     local fh = s.cfg.frameHeading
     local ox, oy = rot(s.hinge.x, s.hinge.y, fh)
-    return s.frame.x + ox, s.frame.y + oy, s.frame.z + s.hinge.z, (fh + s.turn) % 360
+    return s.frame.x + ox, s.frame.y + oy, s.frame.z + s.hinge.z + curDz, (fh + s.turn) % 360
 end
 
 -- a point in the frame's own axes (x along, y through: negative = outside, z up from the frame's middle)
 local function framePoint(s, lx, ly, lz)
     local ox, oy = rot(lx, ly, s.cfg.frameHeading)
-    return s.frame.x + ox, s.frame.y + oy, s.frame.z + lz
+    return s.frame.x + ox, s.frame.y + oy, s.frame.z + lz + curDz
 end
 
 local function locateSwing(s)
     if s.locating then return end
     s.locating = true
     Thread.Create(function()
+        -- search in the branch you are in; keep the result as the spot in branch 0 (same for every branch)
+        local dz0 = curDz
         local g = s.cfg.frameGuess
-        local f = locateObject(s.frameHash, g.x, g.y, g.z, 1.0)
+        local f = locateObject(s.frameHash, g.x, g.y, g.z + dz0, 1.0)
         if not f then
             s.locating = false
             s.nextTry = now() + 3000 -- not streamed in yet: try again shortly
             return
         end
+        f.z = f.z - dz0
         s.frame = f
         QBCore.Log(("vault frame %d found at %.3f, %.3f, %.3f"):format(s.index, f.x, f.y, f.z))
         if s.mapDoorHash then
             local hx, hy, hz = hingeWorld(s)
             s.mapDoorPos = locateObject(s.mapDoorHash, hx, hy, hz, 0.5)
+            if s.mapDoorPos then s.mapDoorPos.z = s.mapDoorPos.z - dz0 end
             if s.mapDoorPos then
                 QBCore.Log(("map door %d found at %.3f, %.3f, %.3f"):format(s.index,
                     s.mapDoorPos.x, s.mapDoorPos.y, s.mapDoorPos.z))
@@ -402,22 +433,29 @@ local function hideMapPieces(s)
     s.hideAt = now() + 1000
     if s.cfg.hideFrame and not frameShown then
         local f = s.frame
-        pcall(Game.SetVisibilityOfClosestObjectOfType, f.x, f.y, f.z, 1.0, s.frameHash, false)
+        pcall(Game.SetVisibilityOfClosestObjectOfType, f.x, f.y, f.z + curDz, 1.0, s.frameHash, false)
         if s.cfg.frameCollision == false then
-            pcall(Game.SetUsesCollisionOfClosestObjectOfType, f.x, f.y, f.z, 1.0, s.frameHash, false)
+            pcall(Game.SetUsesCollisionOfClosestObjectOfType, f.x, f.y, f.z + curDz, 1.0, s.frameHash, false)
         end
     end
     local m = s.mapDoorPos
     if m then
         -- tiny radius: only the map's copy, never our own damaged door 5 cm away
-        pcall(Game.SetVisibilityOfClosestObjectOfType, m.x, m.y, m.z, 0.02, s.mapDoorHash, false)
-        pcall(Game.SetUsesCollisionOfClosestObjectOfType, m.x, m.y, m.z, 0.02, s.mapDoorHash, false)
+        pcall(Game.SetVisibilityOfClosestObjectOfType, m.x, m.y, m.z + curDz, 0.02, s.mapDoorHash, false)
+        pcall(Game.SetUsesCollisionOfClosestObjectOfType, m.x, m.y, m.z + curDz, 0.02, s.mapDoorHash, false)
     end
 end
 
 -- called every frame; dt in seconds, near = close to the bank
 local function updateSwings(dt, near)
     for i, s in pairs(swings) do
+        -- moved to another branch: the door is placed again at that branch's height
+        if s.dz ~= curDz then
+            removeSwingDoor(s)
+            s.dz = curDz
+            s.snap = true
+            s.hideAt = 0
+        end
         if not near then
             removeSwingDoor(s)
         elseif not s.frame then
@@ -464,12 +502,15 @@ local bombRooms = {}
 
 -- where the charge sits: on the floor in front of the middle of the door
 local function bombSpot(s)
-    local x, y, z = framePoint(s, -0.05, -0.55, 0)
-    return x, y, s.frame.z - 1.5
+    local x, y = framePoint(s, -0.05, -0.55, 0)
+    return x, y, s.frame.z - 1.5 + curDz
 end
 
+local bombDz = {}
 local function updateBombs(near)
     for i, s in pairs(swings) do
+        -- a bomb from the branch you just left goes away
+        if bombs[i] and bombDz[i] ~= curDz then pcall(Game.DeleteObject, bombs[i]); bombs[i] = nil; bombRooms[i] = nil end
         local want = near and s.frame and state.doors[i] == "armed"
         if want and not bombs[i] then
             if Game.HasModelLoaded(c4Hash) then
@@ -479,6 +520,7 @@ local function updateBombs(near)
                     Game.SetObjectHeading(obj, s.cfg.frameHeading)
                     Game.FreezeObjectPosition(obj, true)
                     bombs[i] = obj
+                    bombDz[i] = curDz
                     bombRooms[i] = putInRoom(obj, nil)
                 end
             else
@@ -494,10 +536,11 @@ local function updateBombs(near)
     end
 end
 
-Events.Subscribe("qb-core:client:heistBlast", function(index)
+Events.Subscribe("qb-core:client:heistBlast", function(index, b)
     index = tonumber(index)
     local s = index and swings[index]
     if not s or not s.frame then return end
+    if (tonumber(b) or 0) ~= curBranch then return end -- another branch blew up
     if bombs[index] then pcall(Game.DeleteObject, bombs[index]); bombs[index] = nil end
     local x, y, z = bombSpot(s)
     local px, py, pz = Game.GetCharCoordinates(myPed())
@@ -602,7 +645,7 @@ local function vaultDoorTool(args)
     local s, best = nil, nil
     for _, v in pairs(swings) do
         local g = v.frame or v.cfg.frameGuess
-        local d2 = (g.x - px) ^ 2 + (g.y - py) ^ 2 + (g.z - pz) ^ 2
+        local d2 = (g.x - px) ^ 2 + (g.y - py) ^ 2 + (g.z - (pz - curDz)) ^ 2
         if not best or d2 < best then s, best = v, d2 end
     end
     if not s then Chat.AddMessage("No swinging door in the config"); return end
@@ -683,7 +726,7 @@ end
 
 Events.Subscribe("qb-core:client:playerSpawned", function()
     if page then return end
-    page = WebUI.Create("resource://qb-core/html/heist/index.html", 1920, 1080, true)
+    page = QBCore.CreateUI("resource://qb-core/html/heist/index.html")
 
     Thread.Create(function()
         local prev = nil
@@ -692,6 +735,11 @@ Events.Subscribe("qb-core:client:playerSpawned", function()
         while true do
             local ped = myPed()
             local x, y, z = Game.GetCharCoordinates(ped)
+            -- which branch am I in: its state, and its height offset (vz = my height as if in branch 0)
+            local here = QBCore.BranchAt(x, y, z)
+            curBranch, curDz = here and here.id or 0, here and here.dz or 0
+            state = branchStates[curBranch] or emptyState()
+            local vz = z - curDz
             local lx, ly = x - Cfg.Lobby.x, y - Cfg.Lobby.y
             local nearBank = lx * lx + ly * ly < 80 * 80
 
@@ -711,8 +759,8 @@ Events.Subscribe("qb-core:client:playerSpawned", function()
                     -- no NPCs inside the bank: stop new ones appearing, remove any that are there
                     local b = Cfg.NoNpcArea
                     if b then
-                        Game.SetPedNonCreationArea(b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z)
-                        Game.ClearAreaOfChars(b.centre.x, b.centre.y, b.centre.z, b.radius)
+                        Game.SetPedNonCreationArea(b.min.x, b.min.y, b.min.z + curDz, b.max.x, b.max.y, b.max.z + curDz)
+                        Game.ClearAreaOfChars(b.centre.x, b.centre.y, b.centre.z + curDz, b.radius)
                     end
                 end
 
@@ -721,10 +769,10 @@ Events.Subscribe("qb-core:client:playerSpawned", function()
                     for i, d in ipairs(doors) do
                         -- staff with a Company ID pass; a passcode door needs the code (or the hack) for everyone,
                         -- and while it stands open anyone can walk through
-                        local staff = d.cfg.staffJob and QBCore.StaffAccess and QBCore.StaffAccess[d.cfg.staffJob]
+                        local staff = d.cfg.staffJob and QBCore.HasStaffAccessHere and QBCore.HasStaffAccessHere(d.cfg.staffJob)
                         local isOpen = state.doors[i] == "open" or state.staffOpen[i]
                         local bypass = staff and not d.cfg.passcode
-                        if not isOpen and not bypass and math.abs(z - d.cfg.z) < 2.5 then
+                        if not isOpen and not bypass and math.abs(vz - d.cfg.z) < 2.5 then
                             local px, py = x - d.bx, y - d.by
                             local side = px * d.rx + py * d.ry
                             if math.abs(side) <= (d.cfg.width or 3.0) / 2 then
@@ -753,17 +801,17 @@ Events.Subscribe("qb-core:client:playerSpawned", function()
                     local prevOpen = (i == 1) or state.doors[i - 1] == "open"
                     -- The break-in marker + "Press E" only show to someone carrying the tool (a robber).
                     -- Employees walk through with their badge and see nothing; customers get the staff-only note.
-                    local staffHere = d.cfg.staffJob and QBCore.StaffAccess and QBCore.StaffAccess[d.cfg.staffJob]
+                    local staffHere = d.cfg.staffJob and QBCore.HasStaffAccessHere and QBCore.HasStaffAccessHere(d.cfg.staffJob)
                     local hasTool = QBCore.MyItemCounts and (QBCore.MyItemCounts[d.cfg.tool] or 0) > 0
                     -- passcode / badge door: keypad or badge for employees, close button, and an inside release
                     local pcAction = nil
-                    if (d.cfg.passcode or d.cfg.badge) and st == "locked" and math.abs(z - d.cfg.z) < 2.5 then
+                    if (d.cfg.passcode or d.cfg.badge) and st == "locked" and math.abs(vz - d.cfg.z) < 2.5 then
                         local ddx, ddy = x - d.cfg.x, y - d.cfg.y
                         local nearDoor = ddx * ddx + ddy * ddy <= 3.0 * 3.0
                         -- inside = past the door (badge door: its doorway; vault: its barrier)
                         local inside = d.cfg.badge and ((x - d.cfg.x) * d.fx + (y - d.cfg.y) * d.fy) > 0.3
                             or (not d.cfg.badge and ((x - d.bx) * d.fx + (y - d.by) * d.fy) > 0)
-                        local dx, dy, dz = d.ux - x, d.uy - y, d.uz - z
+                        local dx, dy, dz = d.ux - x, d.uy - y, d.uz - vz
                         local close = dx * dx + dy * dy + dz * dz <= Cfg.UseRange * Cfg.UseRange
                         if state.staffOpen[i] then
                             if staffHere and nearDoor then
@@ -784,10 +832,10 @@ Events.Subscribe("qb-core:client:playerSpawned", function()
                     elseif (d.cfg.passcode or d.cfg.badge) and st == "locked" and state.staffOpen[i] then
                         -- standing open for staff: nothing to do here
                     elseif st == "locked" and prevOpen and (not staffHere or d.cfg.passcode) then
-                        local dx, dy, dz = d.ux - x, d.uy - y, d.uz - z
+                        local dx, dy, dz = d.ux - x, d.uy - y, d.uz - vz
                         local close = dx * dx + dy * dy + dz * dz <= Cfg.UseRange * Cfg.UseRange
                         if hasTool then
-                            drawSpot(d.ux, d.uy, d.uz, 231, 76, 60)
+                            drawSpot(d.ux, d.uy, d.uz + curDz, 231, 76, 60)
                             if close then
                                 local item = QBCore.Config.Items[d.cfg.tool]
                                 action = { kind = "door", index = i,
@@ -799,7 +847,7 @@ Events.Subscribe("qb-core:client:playerSpawned", function()
                             action = { kind = "info", index = i, text = "Only employees can enter - an employee must let you in" }
                         end
                     elseif st == "armed" then
-                        local left = math.max(0, math.ceil(((burnUntil[i] or 0) - now()) / 1000))
+                        local left = math.max(0, math.ceil((((burnAt[curBranch] or {})[i] or 0) - now()) / 1000))
                         local dx, dy = d.cfg.x - x, d.cfg.y - y
                         if dx * dx + dy * dy < 20 * 20 and hintTick <= 0 then
                             hint("~r~C4 armed - get back! " .. left .. "s")
@@ -810,8 +858,8 @@ Events.Subscribe("qb-core:client:playerSpawned", function()
                 if state.doors[#doors] == "open" then
                     for i, l in ipairs(Cfg.Lockers) do
                         if not state.lockers[i] then
-                            drawSpot(l.x, l.y, l.z, 241, 196, 15)
-                            local dx, dy, dz = l.x - x, l.y - y, l.z - z
+                            drawSpot(l.x, l.y, l.z + curDz, 241, 196, 15)
+                            local dx, dy, dz = l.x - x, l.y - y, l.z - vz
                             if dx * dx + dy * dy + dz * dz <= 1.0 then
                                 action = { kind = "locker", index = i, text = "Press E to empty the locker" }
                             end
@@ -885,8 +933,8 @@ Events.Subscribe("chatCommand", function(message)
     elseif cmd == "vaultcode2" then
         Events.CallRemote("qb-core:server:vaultSetCode", { message:match("^/%S+%s+(%S+)") or "", 2 })
     elseif cmd == "heistreset" then
-        Events.CallRemote("qb-core:server:heistAdmin", { "reset" })
+        do local x, y, z = Game.GetCharCoordinates(myPed()); Events.CallRemote("qb-core:server:heistAdmin", { "reset", x, y, z }) end
     elseif cmd == "heiststatus" then
-        Events.CallRemote("qb-core:server:heistAdmin", { "status" })
+        do local x, y, z = Game.GetCharCoordinates(myPed()); Events.CallRemote("qb-core:server:heistAdmin", { "status", x, y, z }) end
     end
 end)

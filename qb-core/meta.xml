@@ -17,8 +17,15 @@
   <script type="server" src="server/jobs.lua" />
   <script type="server" src="server/heist.lua" />
   <script type="server" src="server/bankwork.lua" />
+  <script type="server" src="server/portal.lua" />
+  <script type="server" src="server/rooms.lua" />
+  <script type="server" src="server/cctv.lua" />
   <script type="server" src="server/loans.lua" />
   <script type="server" src="server/invest.lua" />
+  <script type="server" src="server/players.lua" />
+  <script type="server" src="server/bag.lua" />
+  <script type="server" src="server/scoreboard.lua" />
+  <script type="server" src="server/chat.lua" />
   <script type="server" src="server/admin.lua" />
   <script type="server" src="server/main.lua" />
 
@@ -37,6 +44,13 @@
   <script type="client" src="client/jobs.lua" />
   <script type="client" src="client/bankwork.lua" />
   <script type="client" src="client/uniform.lua" />
+  <script type="client" src="client/players.lua" />
+  <script type="client" src="client/vehicles.lua" />
+  <script type="client" src="client/bag.lua" />
+  <script type="client" src="client/scoreboard.lua" />
+  <script type="client" src="client/chat.lua" />
+  <script type="client" src="client/rooms.lua" />
+  <script type="client" src="client/cctv.lua" />
 
   <!-- WebUI files (every file the page loads must be listed) -->
   <file src="html/login/index.html" />
@@ -70,4 +84,10 @@
   <file src="html/bankwork/style.css" />
   <file src="html/bankwork/script.js" />
   <file src="html/wardrobe/index.html" />
+  <file src="html/scoreboard/index.html" />
+  <file src="html/scoreboard/style.css" />
+  <file src="html/scoreboard/script.js" />
+  <file src="html/chat/index.html" />
+  <file src="html/chat/style.css" />
+  <file src="html/chat/script.js" />
 </meta>

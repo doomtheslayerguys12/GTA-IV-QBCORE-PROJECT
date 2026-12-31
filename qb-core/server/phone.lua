@@ -21,16 +21,33 @@ local calls = {}            -- [src] = { partner = id, state = "calling"|"ringin
 -- Helpers
 ---------------------------------------------------------------------------
 
+local SEND_BATCH = 6 -- parts sent per server frame for big replies (photos)
+
+local function sendPart(eventName, src, head, json, i, total)
+    local args = {}
+    for _, v in ipairs(head) do args[#args + 1] = v end
+    args[#args + 1] = i
+    args[#args + 1] = total
+    args[#args + 1] = json:sub((i - 1) * CHUNK + 1, i * CHUNK)
+    Events.CallRemote(eventName, src, args)
+end
+
+-- Small replies go out at once. Big ones (a photo is ~70 parts) are sent from a thread, a few
+-- parts per frame: sending them all in one go took longer than the 5 s a server function may
+-- run ("Script exceeded its execution time budget").
 local function sendJson(eventName, src, head, json)
     local total = math.max(1, math.ceil(#json / CHUNK))
-    for i = 1, total do
-        local args = {}
-        for _, v in ipairs(head) do args[#args + 1] = v end
-        args[#args + 1] = i
-        args[#args + 1] = total
-        args[#args + 1] = json:sub((i - 1) * CHUNK + 1, i * CHUNK)
-        Events.CallRemote(eventName, src, args)
+    if total <= SEND_BATCH then
+        for i = 1, total do sendPart(eventName, src, head, json, i, total) end
+        return
     end
+    Thread.Create(function()
+        for i = 1, total do
+            if not Player.IsConnected(src) then return end
+            sendPart(eventName, src, head, json, i, total)
+            if i % SEND_BATCH == 0 then Thread.Pause(0) end
+        end
+    end)
 end
 
 local function reply(src, reqId, ok, data)
@@ -294,6 +311,17 @@ handlers.readMail = function(src, player, data)
     return rows[1]
 end
 
+-- a mail to a work address (job_members.work_email): tell its owner if online (Work app badge)
+local function notifyWorkMail(to, id, sender, subject)
+    to = tostring(to):lower()
+    for pid, p in pairs(QBCore.Players) do
+        if p.spawned and p.job and p.job.email and p.job.email:lower() == to then
+            push(pid, "workMail", { id = id, sender = sender, subject = subject })
+            return
+        end
+    end
+end
+
 handlers.sendMail = function(src, player, data)
     local to = validText(data.to, 3, 80)
     if not to or not to:match("^[%w%._%-]+@[%w%.%-]+$") then return nil, "Invalid e-mail address" end
@@ -302,7 +330,8 @@ handlers.sendMail = function(src, player, data)
     local body = validText(data.body or "", 0, 2000)
     if not body then return nil, "Mail can be at most 2000 characters" end
     if body == "" and not data.photoId then return nil, "Write something or attach a photo" end
-    if #Database.Select("SELECT id FROM characters WHERE email = ? COLLATE NOCASE", { to }) == 0 then
+    if #Database.Select("SELECT id FROM characters WHERE email = ? COLLATE NOCASE", { to }) == 0
+            and #Database.Select("SELECT 1 FROM job_members WHERE work_email = ? COLLATE NOCASE", { to }) == 0 then
         return nil, "This e-mail address does not exist"
     end
     local attachmentId = attachPhoto(player, data.photoId)
@@ -314,7 +343,8 @@ handlers.sendMail = function(src, player, data)
         { mail.sender, mail.receiver, mail.subject, mail.body, attachmentId, mail.created_at })
 
     local target = findOnlineByEmail(to)
-    if target then push(target, "mail", { id = mail.id, sender = mail.sender, subject = mail.subject }) end
+    if target then push(target, "mail", { id = mail.id, sender = mail.sender, subject = mail.subject })
+    else notifyWorkMail(to, mail.id, mail.sender, mail.subject) end
     return { id = mail.id }
 end
 
@@ -330,7 +360,8 @@ function QBCore.SendMail(sender, to, subject, body)
         "INSERT INTO phone_mails (sender, receiver, subject, body, created_at) VALUES (?, ?, ?, ?, ?)",
         { sender, to:lower(), subject, body, os.time() })
     local target = findOnlineByEmail(to)
-    if target then push(target, "mail", { id = id, sender = sender, subject = subject }) end
+    if target then push(target, "mail", { id = id, sender = sender, subject = subject })
+    else notifyWorkMail(to, id, sender, subject) end
     return id
 end
 
@@ -375,6 +406,8 @@ handlers.startCall = function(src, player, data)
     -- caller ID: number + the caller's name (shown when the number isn't saved in the contacts)
     push(target, "incomingCall", { number = me,
         name = player.character.firstname .. " " .. player.character.lastname })
+    -- the number exists: the caller puts the phone to their ear while it rings
+    push(src, "callDialing", { number = data.number })
 
     -- stop ringing after RingTimeout seconds
     Thread.Create(function()
@@ -477,4 +510,44 @@ end
 Events.Subscribe("playerDisconnect", function(id)
     endCall(id, "Disconnected")
     incoming[id] = nil
+end)
+
+---------------------------------------------------------------------------
+-- Phone in the hand, seen by everyone: each player tells us "away", "text" or "talk",
+-- we pass the list on, and every game plays the phone animation on that character.
+---------------------------------------------------------------------------
+
+local HAND_STATES = { text = true, talk = true }
+local handStates = {} -- [src] = "text" / "talk" (nothing = phone away)
+
+local function broadcastHands()
+    local list = {}
+    for src, state in pairs(handStates) do list[#list + 1] = { src, state } end
+    local json = JSON.Encode(list)
+    for id, pl in pairs(QBCore.Players) do
+        if pl.spawned and Player.IsConnected(id) then
+            Events.CallRemote("qb-core:client:phoneHands", id, { json })
+        end
+    end
+end
+
+Events.Subscribe("qb-core:server:phoneHand", function(state)
+    local src = Events.GetSource()
+    if not QBCore.Players[src] then return end
+    if not HAND_STATES[state] then state = nil end
+    if handStates[src] == state then return end
+    handStates[src] = state
+    broadcastHands()
+end, true)
+
+Events.Subscribe("qb-core:server:playerSpawned", function(src)
+    handStates[src] = nil
+    broadcastHands() -- also gives the new player the current list
+end)
+
+Events.Subscribe("playerDisconnect", function(id)
+    if handStates[id] then
+        handStates[id] = nil
+        broadcastHands()
+    end
 end)

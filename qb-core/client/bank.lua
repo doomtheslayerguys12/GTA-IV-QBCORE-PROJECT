@@ -6,6 +6,7 @@ local Cfg = QBCore.Config.Money
 local bankUI = nil
 local hud = nil
 local isOpen = false
+local testIcon = nil -- /blipicon test number
 local spots = {}  -- { kind = "bank"|"atm", id, label, x, y, z, gz, blip } (sent by the server)
 
 local function myPed() return Game.GetPlayerChar(Game.GetPlayerId()) end
@@ -52,20 +53,32 @@ local function leadsInside(spot)
     return dx * dx + dy * dy > (BI.KeepScreenWithin or 80) ^ 2
 end
 
+-- each bank door leads into its own branch (a copy of the interior, dz metres below the original)
 local function enterBank(spot)
-    cameFrom = { x = spot.x, y = spot.y, z = spot.z, label = spot.label }
+    local branch = QBCore.BranchForDoor(spot.x, spot.y, spot.z) or QBCore.Branch(0)
+    cameFrom = { x = spot.x, y = spot.y, z = spot.z, label = branch.name or spot.label }
     local e = BI.entry
-    teleport(e.x, e.y, e.z, e.heading)
+    teleport(e.x, e.y, e.z + branch.dz, e.heading)
+    Game.PrintStringWithLiteralStringNow("STRING", "Welcome to the " .. tostring(branch.name or spot.label), 3000, 1)
 end
 
--- walked out of the interior's front doors: back to the bank door you came in by
+-- walked out of the interior's front doors: back to the bank door you came in by.
+-- The copies have no floor in the entrance (it belongs to the street outside), so in a copy the exit
+-- is already at the inner doors.
 local function checkLeaveBank(x, y, z)
-    if not cameFrom or teleporting then return end
+    if teleporting then return end
     local ex = BI.exit
     if not ex then return end
-    if x < ex.exitX and y > ex.minY and y < ex.maxY and z > ex.minZ and z < ex.maxZ then
-        local back = cameFrom
+    local branch = QBCore.BranchAt(x, y, z)
+    if not branch then return end
+    local vz = z - branch.dz
+    local line = branch.dz == 0 and ex.exitX or (ex.copyExitX or -24.3)
+    if x < line and y > ex.minY and y < ex.maxY and vz > ex.minZ and vz < ex.maxZ then
+        if branch.dz == 0 and not cameFrom then return end -- walked in from the Algonquin street: just leave
+        -- back to where you came from; without that (e.g. after reconnecting) to this branch's own door
+        local back = cameFrom or (branch.door and { x = branch.door.x, y = branch.door.y, z = branch.door.z, label = branch.name })
         cameFrom = nil
+        if not back then return end
         teleport(back.x, back.y, back.z, nil)
         Game.PrintStringWithLiteralStringNow("STRING", "You left the " .. tostring(back.label), 3000, 1)
     end
@@ -172,11 +185,19 @@ Events.Subscribe("qb-core:client:moneySpots", function(json)
 end, true)
 
 Events.Subscribe("qb-core:client:playerSpawned", function()
+    -- backup: if the bank / ATM list (and so the map icons) didn't arrive, ask the server again
+    Thread.Create(function()
+        for _ = 1, 3 do
+            Thread.Pause(5000)
+            if #spots > 0 then break end
+            Events.CallRemote("qb-core:server:moneySpotsRequest", {})
+        end
+    end)
     if hud then return end
 
-    hud = WebUI.Create("resource://qb-core/html/hud/index.html", 1920, 1080, true)
+    hud = QBCore.CreateUI("resource://qb-core/html/hud/index.html")
     if lastMoney then WebUI.CallEvent(hud, "money", lastMoney) end
-    bankUI = WebUI.Create("resource://qb-core/html/bank/index.html", 1920, 1080, true)
+    bankUI = QBCore.CreateUI("resource://qb-core/html/bank/index.html")
     WebUI.SetVisible(bankUI, false)
 
     -- every frame: markers + "press E" when standing at a bank / ATM
@@ -238,5 +259,15 @@ Events.Subscribe("chatCommand", function(message)
         Events.CallRemote("qb-core:server:moneySpotDelete", { x, y, z })
     elseif cmd == "/atms" then
         Events.CallRemote("qb-core:server:moneySpotCount", {})
+    elseif cmd == "/blipicon" then
+        -- test: show bank + ATM blips with icon number N (only on your own map) to find the right one.
+        -- /blipicon 5  = icon 5     /blipicon (nothing) = next icon     put the number you like in
+        -- config.lua (Money.BankBlip / ATMBlip sprite)
+        local n = tonumber(rest)
+        if n then testIcon = math.floor(n) else testIcon = (testIcon or -1) + 1 end
+        for _, s in ipairs(spots) do
+            if s.blip then pcall(Game.ChangeBlipSprite, s.blip, testIcon) end
+        end
+        Game.PrintStringWithLiteralStringNow("STRING", "Bank / ATM blip icon: " .. testIcon .. "  (open the map to look)", 4000, 1)
     end
 end)

@@ -23,6 +23,9 @@
         .head { display: grid; grid-template-columns: 120px 1fr 1fr; gap: 8px; font-size: 12px; color: #6d7a83; margin-bottom: 6px; }
         .buttons { display: flex; gap: 10px; margin-top: 16px; }
         .buttons button { flex: 1; padding: 11px; border: 0; border-radius: 6px; font-weight: 700; cursor: pointer; color: #fff; }
+        .pedrow { display: grid; grid-template-columns: 120px 1fr; gap: 8px; align-items: center; margin-bottom: 14px; }
+        .pedrow .label { font-weight: 600; font-size: 14px; }
+        .pedrow .pick span { font-weight: 600; color: #f1c40f; }
         #save { background: #27ae60; }
         #cancel { background: #34495e; }
     </style>
@@ -31,6 +34,10 @@
     <div class="panel">
         <h1 id="title">Work uniform</h1>
         <div class="sub" id="sub"></div>
+        <div class="pedrow">
+            <span class="label">Ped</span>
+            <div class="pick"><button id="pedPrev">◀</button><span id="ped">Own character</span><button id="pedNext">▶</button></div>
+        </div>
         <div class="head"><span></span><span>Style</span><span>Colour</span></div>
         <div id="rows"></div>
         <div class="buttons">
@@ -55,7 +62,7 @@
                         <span>${r.texture + 1} / ${Math.max(1, r.textures)}</span>
                         <button data-id="${r.id}" data-what="t" data-step="1">▶</button></div>
                 </div>`).join("");
-            document.querySelectorAll(".pick button").forEach((b) => (b.onclick = () => {
+            document.querySelectorAll("#rows .pick button").forEach((b) => (b.onclick = () => {
                 const r = rows.find((x) => String(x.id) === b.dataset.id);
                 if (!r) return;
                 const step = Number(b.dataset.step);
@@ -69,6 +76,8 @@
             }));
         }
 
+        $("pedPrev").onclick = () => { $("ped").textContent = "Loading..."; send("qb-core:wardrobe:ped", [-1]); };
+        $("pedNext").onclick = () => { $("ped").textContent = "Loading..."; send("qb-core:wardrobe:ped", [1]); };
         $("save").onclick = () => send("qb-core:wardrobe:save");
         $("cancel").onclick = () => send("qb-core:wardrobe:cancel");
         document.addEventListener("keydown", (e) => { if (e.key === "Escape") send("qb-core:wardrobe:cancel"); });
@@ -76,10 +85,13 @@
         if (inGame) {
             Events.Subscribe("open", (label, gender) => {
                 $("title").textContent = label + " uniform";
-                $("sub").textContent = `Designing the ${gender} uniform on yourself. Pick formal clothes and shoes, then Save. ` +
-                    "Staff wear it automatically while on duty.";
+                $("sub").textContent = `Designing the ${gender} uniform on yourself. Pick a ped (or keep your own character), ` +
+                    "then its clothes, then Save. Staff wear it automatically while on duty.";
             });
-            Events.Subscribe("state", (json) => { try { rows = JSON.parse(json); render(); } catch (e) {} });
+            Events.Subscribe("state", (json, pedLabel, pedIndex, pedCount) => {
+                if (pedLabel !== undefined) $("ped").textContent = `${pedLabel}  (${Number(pedIndex) + 1} / ${pedCount})`;
+                try { rows = JSON.parse(json); render(); } catch (e) {}
+            });
         }
     </script>
 </body>

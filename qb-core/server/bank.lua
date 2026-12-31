@@ -295,6 +295,11 @@ local function broadcastSpots()
 end
 
 Events.Subscribe("qb-core:server:playerSpawned", function(src) sendSpots(src) end)
+-- backup: a client that got no list after spawning asks again
+Events.Subscribe("qb-core:server:moneySpotsRequest", function()
+    local src = Events.GetSource()
+    if QBCore.Players[src] then sendSpots(src) end
+end, true)
 
 local function isPos(x, y, z)
     return type(x) == "number" and type(y) == "number" and type(z) == "number" and x == x and y == y and z == z

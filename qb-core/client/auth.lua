@@ -5,13 +5,13 @@ QBCore.LoggedIn = false
 
 local function closeLoginUI()
     if loginUI then
-        WebUI.Destroy(loginUI) -- also releases keyboard/mouse focus
+        QBCore.DestroyUI(loginUI) -- also releases keyboard/mouse focus
         loginUI = nil
     end
 end
 
 Events.Subscribe("scriptInit", function()
-    loginUI = WebUI.Create("resource://qb-core/html/login/index.html", 1920, 1080, true)
+    loginUI = QBCore.CreateUI("resource://qb-core/html/login/index.html")
     WebUI.SetFocus(loginUI)
     -- ask the server to move us into a private session (nobody can see/hurt us until we spawn)
     Events.CallRemote("qb-core:server:playerJoined", {})

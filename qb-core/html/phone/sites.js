@@ -53,7 +53,11 @@ const SITES = {
                 ["Police officer", "Apply at any police station.", "$$$"],
                 ["Paramedic", "Save lives. Training provided.", "$$$"],
             ];
-            return jobs.map(([n, d, p]) => `
+            return `<div class="card job-real"><b>🏦 Bank of Liberty</b> <span class="price">$$$</span><br>
+                <span class="muted">Cashiers, accountants, customer helpers and security guards wanted.
+                Your application goes straight to the bank manager.</span>
+                <button class="btn full" style="margin-top:8px" data-action="jobApply" data-job="bank">Apply online</button></div>` +
+                jobs.map(([n, d, p]) => `
                 <div class="card"><b>${n}</b> <span class="price">${p}</span><br><span class="muted">${d}</span></div>`).join("");
         },
     },

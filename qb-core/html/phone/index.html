@@ -15,6 +15,8 @@
                 <span>▮▮▮ 100%</span>
             </div>
             <div class="app" id="app"></div>
+            <!-- Full-screen photo viewer (phone turned sideways) -->
+            <div class="viewer" id="viewer" data-action="closeViewer"><img id="viewerImg" alt=""></div>
             <div class="toast" id="toast"></div>
             <div class="homebar" id="homeBtn" title="Home"></div>
         </div>
@@ -32,6 +34,10 @@
         <div class="camera-hint" id="cameraHint">ENTER = take photo &nbsp;·&nbsp; BACKSPACE = back to phone</div>
         <div class="camera-flash" id="cameraFlash"></div>
     </div>
+
+    <!-- Corner markers: shown for one frame before a photo, to find the game window in a
+         desktop capture (windowed mode) - see findGameArea() in app.js -->
+    <div class="calib" id="calib"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></div>
 
     <video id="captureVideo" muted playsinline style="display:none"></video>
     <canvas id="captureCanvas" style="display:none"></canvas>

@@ -1,8 +1,10 @@
 -- Admin tools (server side). The server checks the Admins list, then tells the client it may go ahead.
 --   /tp x y z   teleport (you can paste the /pos output: /tp { x = 1.0, y = 2.0, z = 3.0 })
 --   /noclip     fly through walls (toggle)
+--   /car name   spawn a vehicle for testing (e.g. /car pcj, /car maverick, /car jetmax)
+--   /dv         delete the vehicle you spawned (or the one you sit in)
 
-local allowed = { tp = true, noclip = true, bankdoor = true, findmodel = true, vaultdoor = true, hidemodel = true, sitadjust = true, chairdebug = true }
+local allowed = { tp = true, noclip = true, car = true, dv = true, bankdoor = true, findmodel = true, vaultdoor = true, hidemodel = true, sitadjust = true, chairdebug = true }
 
 Events.Subscribe("qb-core:server:adminRequest", function(cmd, args)
     local src = Events.GetSource()

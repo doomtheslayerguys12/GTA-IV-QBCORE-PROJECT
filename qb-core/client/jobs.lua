@@ -7,24 +7,39 @@ local function myPed() return Game.GetPlayerChar(Game.GetPlayerId()) end
 
 function QBCore.GetMyJob() return myJob end
 
--- Staff-only doors I may pass: { bank = true } (the server checks the Company ID badges I carry)
+-- Staff-only doors I may pass: { bank = 2 } = my badges open bank branch 2 (the server checks the
+-- Company ID badges I carry)
 QBCore.StaffAccess = {}
 Events.Subscribe("qb-core:client:access", function(json)
     local data = JSON.Decode(json)
     QBCore.StaffAccess = type(data) == "table" and data or {}
 end, true)
 
--- Badge holders per workplace (server ids): { bank = { 3, 7 } }
+-- the bank branch I'm standing in (0 = the Algonquin bank, or anywhere outside a bank)
+function QBCore.MyBranch()
+    local x, y, z = Game.GetCharCoordinates(myPed())
+    local b = QBCore.BranchAt(x, y, z)
+    return b and b.id or 0
+end
+
+-- do my badges open this workplace's doors here (in the branch I'm standing in)?
+function QBCore.HasStaffAccessHere(job)
+    local b = QBCore.StaffAccess[job]
+    return b ~= nil and tonumber(b) == QBCore.MyBranch()
+end
+
+-- Badge holders per workplace and branch (server ids): { ["bank@0"] = { 3, 7 } }
 QBCore.StaffList = {}
 Events.Subscribe("qb-core:client:staffList", function(json)
     local data = JSON.Decode(json)
     QBCore.StaffList = type(data) == "table" and data or {}
 end, true)
 
--- Is a badge holder of this workplace within `range` metres of me? (they can escort me through staff doors)
+-- Is a badge holder of this workplace (and of the branch I'm in) within `range` metres of me?
+-- (they can escort me through staff doors)
 local MAX_PLAYERS = 32
 function QBCore.IsEscorted(job, range)
-    local ids = QBCore.StaffList[job]
+    local ids = QBCore.StaffList[job .. "@" .. tostring(QBCore.MyBranch())]
     if type(ids) ~= "table" or #ids == 0 then return false end
     local want = {}
     for _, id in ipairs(ids) do want[tonumber(id)] = true end
