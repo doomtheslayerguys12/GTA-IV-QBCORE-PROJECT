@@ -1,0 +1,10 @@
+<meta>
+    <!-- Bank interview room (zmdelers/interview_room): the room made in Blender, converted with obj2odr.ps1
+         and imported over "nfaustinlighthall" (Faustin's mansion chandeliers, public_2.img). qb-core spawns it
+         next to the bank (QBConfig.Interview). Sent to every player. -->
+    <stream src="nfaustinlighthall.wdr" />
+    <!-- Boss office (zmdelers/interview_room/boss_room.blend), imported over "faus_shadowmap2" (public_2.img) -->
+    <stream src="faus_shadowmap2.wdr" />
+    <!-- The room's 4 textures (iroom_floor, iroom_wall, iroom_ceiling, iroom_trim) added to this texture set -->
+    <stream src="faustinmansiontxd.wtd" />
+</meta>

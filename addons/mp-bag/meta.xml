@@ -1,0 +1,11 @@
+<meta>
+    <!-- Multiplayer male (M_Y_MULTIPLAYER): Accessory (component 3) item 0 = nothing (suse_000_u),
+         item 1 = Niko's duffel bag (suse_001_u). Bag re-rigged to the multiplayer skeleton
+         (zmdelers/bag_export/remap_bag.ps1); textures suse_diff_000_a_uni / suse_diff_001_a_uni / suse_normal_000 / suse_spec_000
+         added to the texture dictionary. Remove this addon (and its line in settings.xml) to undo. -->
+    <stream src="m_y_multiplayer.wdd" />
+    <stream src="m_y_multiplayer.wtd" />
+    <!-- Multiplayer female (F_Y_MULTIPLAYER): Accessory item 0 = nothing, item 1 = the same duffel bag -->
+    <stream src="f_y_multiplayer.wdd" />
+    <stream src="f_y_multiplayer.wtd" />
+</meta>

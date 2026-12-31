@@ -2,4 +2,8 @@
     <!-- Bank of Liberty: lev4_bank_elec without the old always-open vault door
          (the scripted steel door in qb-core takes its place). Sent to every player. -->
     <stream src="lev4_bank_elec.wdr" />
+    <!-- Algonquin placements with 5 extra copies of the bank interior (Bank3) straight below the original,
+         branch 1 100 m down, branches 2-5 400 / 450 / 500 / 550 m up (the game snaps teleports below z -100 to the ground): the bank branches 1-5 (QBConfig.Money.Branches).
+         Remove this line to undo (original kept in zmdelers/manhat01_strbig0_ORIGINAL.wpl). -->
+    <stream src="manhat01_strbig0.wpl" />
 </meta>
