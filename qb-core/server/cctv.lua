@@ -108,7 +108,7 @@ Events.Subscribe("qb-core:server:cctvAddMany", function(json)
 end, true)
 
 -- the view of one camera was adjusted in the viewer (turn / tilt / zoom) and saved
-Events.Subscribe("qb-core:server:cctvUpdate", function(index, rx, rz, fov)
+Events.Subscribe("qb-core:server:cctvUpdate", function(index, rx, rz, fov, x, y, z)
     local src = Events.GetSource()
     local p = QBCore.Players[src]
     if not p then return end
@@ -118,7 +118,26 @@ Events.Subscribe("qb-core:server:cctvUpdate", function(index, rx, rz, fov)
     c.rx = num(rx, -89, 89, c.rx)
     c.rz = num(rz, -360, 360, c.rz)
     c.fov = num(fov, 20, 100, c.fov)
+    -- moved a little (out of the camera body): at most 3 m from where it was
+    if tonumber(x) and math.abs(x - c.x) <= 3 then c.x = x end
+    if tonumber(y) and math.abs(y - c.y) <= 3 then c.y = y end
+    if tonumber(z) and math.abs(z - c.z) <= 3 then c.z = z end
     save(p.username)
     notify(src, "Camera view saved: " .. c.name)
+    sendAll()
+end, true)
+
+-- /cctvset NUMBER: that camera takes the view the admin's game camera has now (re-place one camera)
+Events.Subscribe("qb-core:server:cctvSet", function(index, x, y, z, rx, rz, fov)
+    local src = Events.GetSource()
+    local p = QBCore.Players[src]
+    if not p then return end
+    if not QBCore.IsAdmin(src) then return notify(src, "Only admins can move CCTV cameras") end
+    local c = cameras[math.floor(tonumber(index) or 0)]
+    if not c then return notify(src, "No camera " .. tostring(index) .. " (see /cctvlist)") end
+    c.x = num(x, -5000, 5000, c.x); c.y = num(y, -5000, 5000, c.y); c.z = num(z, -200, 2000, c.z)
+    c.rx = num(rx, -89, 89, c.rx); c.rz = num(rz, -360, 360, c.rz); c.fov = num(fov, 20, 100, c.fov)
+    save(p.username)
+    notify(src, ("Camera %d (%s) now sees what you see"):format(index, c.name))
     sendAll()
 end, true)

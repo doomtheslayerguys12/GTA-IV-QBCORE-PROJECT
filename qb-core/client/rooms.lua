@@ -299,6 +299,7 @@ Events.Subscribe("chatCommand", function(message)
 end)
 
 local function marker(x, y, z)
+    if QBCore.CctvActive then return end -- (hidden on the CCTV view)
     Game.DrawColouredCylinder(x, y, z - 1.0, 0.5, 0.15, 47, 125, 225, 150)
 end
 

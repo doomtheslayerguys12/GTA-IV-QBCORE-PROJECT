@@ -4,6 +4,8 @@
 --   /cctvadd NAME   adds a camera that sees what your game camera sees now (stand / look, then type it)
 --   /cctvscan       adds the bank's own 20 security cameras (from the game data, works anywhere)
 --   /cctvlist       lists the cameras          /cctvdel NUMBER   removes one  (/cctvdel all = every one)
+--   /cctvshow       shows every camera in the world (red = view, yellow dots = direction)
+--   /cctvset NUMBER that camera takes your current view (look where it should look first)
 -- While watching: A/D turn, W/S tilt, Z/X zoom, Enter saves that view (admins)
 -- Cameras: server/cctv.lua (world_settings "cctv_cameras"). Desk spot: QBConfig.BossOffice.CCTV.Station.
 
@@ -11,7 +13,8 @@ local Cfg = (QBConfig.BossOffice or {}).CCTV
 if not Cfg then return end
 
 local KEY_USE = 18 -- E
-local K = { LEFT = 203, RIGHT = 205, BACK = 14, ENTER = 28, A = 30, D = 32, W = 17, S = 31, Z = 44, X = 45 }
+local K = { LEFT = 203, RIGHT = 205, UP = 200, DOWN = 208, PGUP = 201, PGDN = 209, BACK = 14, ENTER = 28,
+            A = 30, D = 32, W = 17, S = 31, Z = 44, X = 45 }
 local cameras = {}
 local watching = false
 
@@ -41,6 +44,16 @@ local function watch()
         local ped = myPed()
         local index = 1
         Game.FreezeCharPosition(ped, true)
+        -- the game only fully loads an interior while YOUR character is inside it (from outside the
+        -- camera saw missing walls). So while watching, the character waits invisibly next to the
+        -- camera being watched, and comes back to this spot afterwards.
+        local homeX, homeY, homeZ = Game.GetCharCoordinates(ped)
+        local homeH = Game.GetCharHeading(ped)
+        pcall(Game.SetCharVisible, ped, false)
+        -- the bank's staff-only walls let a noclip admin through; the invisible watcher must pass too
+        local hadNoclip = QBCore.NoclipActive
+        QBCore.NoclipActive = true
+        QBCore.CctvActive = true -- other scripts hide their markers meanwhile
         Game.DoScreenFadeOut(200)
         QBCore.WaitFor(function() return Game.IsScreenFadedOut() end, 500)
         local cam = Game.CreateCam(14)
@@ -48,6 +61,9 @@ local function watch()
             local c = cameras[i]
             if not c then return end
             Game.RequestCollisionAtPosn(c.x, c.y, c.z)
+            -- (frozen, invisible) 1 m in front of the camera = inside the room it films, so that room loads
+            local fr = math.rad(c.rz or 0)
+            Game.SetCharCoordinates(ped, c.x - math.sin(fr) * 1.0, c.y + math.cos(fr) * 1.0, c.z - 1.6)
             pcall(Game.LoadScene, c.x, c.y, c.z) -- load what the camera sees
             Game.SetCamPos(cam, c.x, c.y, c.z)
             Game.SetCamRot(cam, c.rx or -20.0, 0.0, c.rz or 0.0)
@@ -59,6 +75,8 @@ local function watch()
         Game.ActivateScriptedCams(true, true)
         Game.DisplayHud(false)
         Game.DisplayRadar(false)
+        if QBCore.SetMoneyHudVisible then QBCore.SetMoneyHudVisible(false) end
+        if QBCore.SetVoiceHudVisible then QBCore.SetVoiceHudVisible(false) end
         Game.DoScreenFadeIn(200)
 
         local last = Game.GetGameTimer()
@@ -70,7 +88,7 @@ local function watch()
             local dt = math.min(0.1, (now - last) / 1000)
             last = now
             local t = os.date("%d/%m/%Y  %H:%M:%S")
-            hint(("CCTV  CAM %d/%d  %s   %s   REC    Left/Right: camera   A/D W/S Z/X: aim   Enter: save view   E: stop")
+            hint(("CCTV  CAM %d/%d  %s   %s   REC    Left/Right camera  A/D W/S aim  Z/X zoom  Up/Down PgUp/PgDn move  Enter save  E stop")
                 :format(index, #cameras, c.name or "", t), 100)
             if canUseKeys() then
                 if Game.IsGameKeyboardKeyJustPressed(K.RIGHT) then index = index % #cameras + 1; show(index) end
@@ -83,12 +101,20 @@ local function watch()
                 if Game.IsGameKeyboardKeyPressed(K.S) then c.rx = math.max(-89, (c.rx or -20) - 30 * dt); changed = true end
                 if Game.IsGameKeyboardKeyPressed(K.Z) then c.fov = math.max(20, (c.fov or 60) - 25 * dt); changed = true end
                 if Game.IsGameKeyboardKeyPressed(K.X) then c.fov = math.min(100, (c.fov or 60) + 25 * dt); changed = true end
+                -- move the view (Up/Down = forward/back along the view, PgUp/PgDn = up/down): out of the camera body
+                local step = 0.6 * dt
+                local rad = math.rad(c.rz or 0)
+                if Game.IsGameKeyboardKeyPressed(K.UP) then c.x = c.x - math.sin(rad) * step; c.y = c.y + math.cos(rad) * step; changed = true end
+                if Game.IsGameKeyboardKeyPressed(K.DOWN) then c.x = c.x + math.sin(rad) * step; c.y = c.y - math.cos(rad) * step; changed = true end
+                if Game.IsGameKeyboardKeyPressed(K.PGUP) then c.z = c.z + step; changed = true end
+                if Game.IsGameKeyboardKeyPressed(K.PGDN) then c.z = c.z - step; changed = true end
                 if changed then
+                    Game.SetCamPos(cam, c.x, c.y, c.z)
                     Game.SetCamRot(cam, c.rx, 0.0, c.rz)
                     pcall(Game.SetCamFov, cam, c.fov)
                 end
                 if Game.IsGameKeyboardKeyJustPressed(K.ENTER) then
-                    Events.CallRemote("qb-core:server:cctvUpdate", { index, c.rx, c.rz, c.fov })
+                    Events.CallRemote("qb-core:server:cctvUpdate", { index, c.rx, c.rz, c.fov, c.x, c.y, c.z })
                 end
                 if Game.IsGameKeyboardKeyJustPressed(KEY_USE) or Game.IsGameKeyboardKeyJustPressed(K.BACK) then
                     watching = false
@@ -105,11 +131,19 @@ local function watch()
         Game.DestroyCam(cam)
         Game.DisplayHud(true)
         Game.DisplayRadar(true)
+        if QBCore.SetMoneyHudVisible then QBCore.SetMoneyHudVisible(true) end
+        if QBCore.SetVoiceHudVisible then QBCore.SetVoiceHudVisible(true) end
         local sx, sy, sz = stationSpot()
         if sx then
             Game.RequestCollisionAtPosn(sx, sy, sz)
             pcall(Game.LoadScene, sx, sy, sz) -- back to the office
         end
+        Game.SetCharCoordinates(ped, homeX, homeY, homeZ) -- back to the CCTV desk
+        Game.SetCharHeading(ped, homeH)
+        Thread.Pause(300) -- (the office floor is a spawned prop: let it be there before letting go)
+        pcall(Game.SetCharVisible, ped, true)
+        QBCore.NoclipActive = hadNoclip
+        QBCore.CctvActive = false
         Game.FreezeCharPosition(ped, false)
         Game.DoScreenFadeIn(200)
         watching = false
@@ -136,28 +170,63 @@ Thread.Create(function()
     end
 end)
 
+-- what the game camera sees right now: position, tilt, direction, zoom
+local function gameView()
+    local okC, gcam = pcall(Game.GetGameCam)
+    local x, y, z, rx, rz, fov
+    if okC and gcam then
+        local okP, px, py, pz = pcall(Game.GetCamPos, gcam)
+        local okR, ax, _, az = pcall(Game.GetCamRot, gcam)
+        local okF, f = pcall(Game.GetCamFov, gcam)
+        if okP then x, y, z = px, py, pz end
+        if okR then rx, rz = ax, az end
+        if okF and type(f) == "number" then fov = f end
+    end
+    if not x then -- fallback: from the character, looking ahead and a bit down
+        local px, py, pz = Game.GetCharCoordinates(myPed())
+        x, y, z, rx, rz = px, py, pz + 1.5, -15.0, Game.GetCharHeading(myPed())
+    end
+    return x, y, z, rx or -15.0, rz or 0.0, fov or 60.0
+end
+
+-- /cctvshow: every camera drawn in the world (red = where the view is, yellow dots = where it looks)
+local showing = false
+Thread.Create(function()
+    while true do
+        if showing and #cameras > 0 then
+            Thread.Pause(0)
+            for i, c in ipairs(cameras) do
+                Game.DrawColouredCylinder(c.x, c.y, c.z - 0.15, 0.15, 0.3, 230, 40, 40, 200)
+                local rz, rx = math.rad(c.rz or 0), math.rad(c.rx or 0)
+                local dx, dy, dz = -math.sin(rz) * math.cos(rx), math.cos(rz) * math.cos(rx), math.sin(rx)
+                for d = 1, 4 do
+                    local t = d * 0.6
+                    Game.DrawColouredCylinder(c.x + dx * t, c.y + dy * t, c.z + dz * t - 0.05, 0.06, 0.1, 255, 210, 40, 200)
+                end
+            end
+        else
+            Thread.Pause(300)
+        end
+    end
+end)
+
 -- admin commands (the server checks)
 Events.Subscribe("chatCommand", function(message)
     local cmd, rest = message:match("^/(%S+)%s*(.*)$")
     if not cmd then return end
     cmd = cmd:lower()
     if cmd == "cctvadd" then
-        -- what the game camera sees right now: its position, tilt and direction
-        local okC, gcam = pcall(Game.GetGameCam)
-        local x, y, z, rx, rz, fov
-        if okC and gcam then
-            local okP, px, py, pz = pcall(Game.GetCamPos, gcam)
-            local okR, ax, _, az = pcall(Game.GetCamRot, gcam)
-            local okF, f = pcall(Game.GetCamFov, gcam)
-            if okP then x, y, z = px, py, pz end
-            if okR then rx, rz = ax, az end
-            if okF and type(f) == "number" then fov = f end
-        end
-        if not x then -- fallback: from the character, looking ahead and a bit down
-            local px, py, pz = Game.GetCharCoordinates(myPed())
-            x, y, z, rx, rz = px, py, pz + 1.5, -15.0, Game.GetCharHeading(myPed())
-        end
-        Events.CallRemote("qb-core:server:cctvAdd", { rest or "", x, y, z, rx or -15.0, rz or 0.0, fov or 60.0 })
+        local x, y, z, rx, rz, fov = gameView()
+        Events.CallRemote("qb-core:server:cctvAdd", { rest or "", x, y, z, rx, rz, fov })
+    elseif cmd == "cctvset" then
+        local n = tonumber(rest)
+        if not n then return Chat.AddMessage("Usage: /cctvset NUMBER  - look where that camera should look first (/cctvlist)") end
+        local x, y, z, rx, rz, fov = gameView()
+        Events.CallRemote("qb-core:server:cctvSet", { n, x, y, z, rx, rz, fov })
+    elseif cmd == "cctvshow" then
+        showing = not showing
+        Chat.AddMessage(showing and "CCTV cameras shown: red = the view, yellow dots = where it looks. /cctvshow hides them"
+            or "CCTV cameras hidden")
     elseif cmd == "cctvdel" then
         Events.CallRemote("qb-core:server:cctvDel", { rest == "all" and "all" or (tonumber(rest) or 0) })
     elseif cmd == "cctvscan" then

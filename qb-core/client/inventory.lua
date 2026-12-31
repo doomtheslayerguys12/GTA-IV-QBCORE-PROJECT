@@ -120,7 +120,7 @@ Events.Subscribe("qb-core:client:playerSpawned", function()
                             local found, gz = Game.GetGroundZFor3dCoord(d.x, d.y, d.z + 1.0)
                             d.gz = found and gz or (d.z - 1.0)
                         end
-                        Game.DrawColouredCylinder(d.x, d.y, d.gz, 0.35, 0.2, 255, 190, 40, 170)
+                        if not QBCore.CctvActive then Game.DrawColouredCylinder(d.x, d.y, d.gz, 0.35, 0.2, 255, 190, 40, 170) end -- (hidden on the CCTV view)
                         if dist2 + dz * dz <= Cfg.DropRange * Cfg.DropRange then closest = d.id end
                     end
                 end

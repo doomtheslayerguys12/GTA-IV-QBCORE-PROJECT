@@ -721,6 +721,7 @@ local function drawSpot(x, y, z, r, g, b)
         gz = (found and ground and ground < z + 0.5 and ground > z - 3) and ground or (z - 1.0)
         doors.groundCache[key] = gz
     end
+    if QBCore.CctvActive then return end -- (hidden on the CCTV view)
     Game.DrawColouredCylinder(x, y, gz, 0.5, 0.2, r, g, b, 150)
 end
 

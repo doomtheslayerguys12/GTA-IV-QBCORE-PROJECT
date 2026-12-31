@@ -214,7 +214,7 @@ Events.Subscribe("qb-core:client:playerSpawned", function()
                         local found, gz = Game.GetGroundZFor3dCoord(s.x, s.y, s.z + 1.0)
                         s.gz = found and gz or (s.z - 1.0)
                     end
-                    Game.DrawColouredCylinder(s.x, s.y, s.gz, 0.6, 0.25, 46, 204, 113, 150)
+                    if not QBCore.CctvActive then Game.DrawColouredCylinder(s.x, s.y, s.gz, 0.6, 0.25, 46, 204, 113, 150) end -- (hidden on the CCTV view)
                     if d2 + dz * dz <= Cfg.UseRange * Cfg.UseRange then here = s end
                 end
             end
